@@ -4,16 +4,24 @@
  * behind a chevron. The look is segmented — a vertical divider between the
  * caption and the chevron splits the button in two without splitting the node.
  *
- * The divider and the chevron are drawn over the right part of the button, and the room
- * for them is a spacer inside its content rather than a wider right padding. A padding
- * set from here weighs as much as the size padding of `BricksButton`, and the two sit in
- * different stylesheets: once the stylesheet of the kit came later, the button got its
- * own narrow padding back and the chevron lay over the last letter of the caption. The
- * spacer keeps the room in any order: the gap of the content (0.8rem), the spacer itself
- * and the right padding of the md size (1.6rem) make the 4rem the divider and the chevron
- * are placed against. The glow under the button had the same tie with the shadows of the
- * kit; it hangs on `:not(:disabled, :focus-visible)` now, a weight above them, and leaves
- * the disabled state and the focus ring to the kit.
+ * The divider and the chevron are drawn by a spacer at the end of the button content, and
+ * the room for them is that spacer rather than a wider right padding. A padding set from
+ * here weighs as much as the size padding of `BricksButton`, and the two sit in different
+ * stylesheets: once the stylesheet of the kit came later, the button got its own narrow
+ * padding back and the chevron lay over the last letter of the caption. The spacer keeps
+ * the room in any order: the gap of the content (0.8rem), the spacer itself and the right
+ * padding of the md size (1.6rem) make the 4rem that holds the divider and the chevron.
+ * Offsets taken from the spacer miss the 1px border of the button, hence the extra pixel in
+ * the offset of the chevron: it keeps the chevron 1.4rem from the outer edge. The glow under the
+ * button had the same tie with the shadows of the kit; it hangs on
+ * `:not(:disabled, :focus-visible)` now, a weight above them, and leaves the disabled
+ * state and the focus ring to the kit.
+ *
+ * Inside the button the divider and the chevron fade together with the caption when the
+ * kit dims a disabled button. Drawn by the wrapper over the button, they needed a dimming
+ * of their own: dimming the whole wrapper faded the button twice (to 0.36); an opacity on
+ * the two marks alone matched the caption in neither theme; and the divider sank under the
+ * translucent button.
  *
  * The menu content is composed through `as-child`: the surface node and the reka
  * node are one and the same, otherwise the appearance animation (it hangs on
@@ -145,7 +153,6 @@ function handleOptionSelect(option: IBrickUiCommonProp): void {
 
 <style module lang="scss">
 .BricksActionButton {
-    position: relative;
     display: inline-flex;
     align-items: stretch;
 
@@ -168,43 +175,43 @@ function handleOptionSelect(option: IBrickUiCommonProp): void {
     }
 
     .caretRoom {
+        position: relative;
         flex-shrink: 0;
         width: 1.6rem;
+
+        &:before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 1px;
+            height: 1.8rem;
+            background-color: rgb(from var(--bricks-static-white) r g b / 24%);
+            transform: translateY(-50%);
+            pointer-events: none;
+        }
+
+        &:after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: calc(-0.2rem - 1px);
+            width: 0;
+            height: 0;
+            border: 0.4rem solid transparent;
+            border-top-color: var(--bricks-static-white);
+            transform: translateY(-25%);
+            transition: transform 150ms ease;
+            pointer-events: none;
+        }
     }
 
-    &:before {
-        content: '';
-        position: absolute;
-        top: 50%;
-        right: 3.2rem;
-        width: 1px;
-        height: 1.8rem;
-        background-color: rgb(from var(--bricks-static-white) r g b / 24%);
-        transform: translateY(-50%);
-        pointer-events: none;
-    }
-
-    &:after {
-        content: '';
-        position: absolute;
-        top: 50%;
-        right: 1.4rem;
-        width: 0;
-        height: 0;
-        border: 0.4rem solid transparent;
-        border-top-color: var(--bricks-static-white);
-        transform: translateY(-25%);
-        transition: transform 150ms ease;
-        pointer-events: none;
-    }
-
-    &._opened:after {
+    &._opened .caretRoom:after {
         transform: translateY(-75%) rotate(180deg);
     }
 
     &._disabled {
         pointer-events: none;
-        opacity: 0.6;
     }
 }
 
