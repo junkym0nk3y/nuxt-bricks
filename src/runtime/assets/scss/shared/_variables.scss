@@ -155,6 +155,12 @@
        too: the background does not follow the theme, so `base-500` in the dark theme
        gave a light-gray caption on light gray — barely readable. */
     --bricks-workspace-fg: #6b7280;
+
+    /* === Media library (follows the theme) === */
+    /* Ground of a picture scaled whole into the window of a media tile. Black in the
+       light theme: the margins a frame of another proportion leaves read as the margins
+       of the picture rather than as gray bits of the light card */
+    --bricks-media-picture-ground: #000;
 }
 
 /* === Dark theme overrides === */
@@ -193,6 +199,10 @@
     /* Secondary text of the dark theme: 4.64:1 even on the raised surface, the darkest
        background text sits on here. The dark `base-500` would have given 3.85:1 there */
     --bricks-text-muted: #9aa2b1;
+
+    /* The window of a media tile stays light here: the card around it is dark, and black
+       margins would merge with it */
+    --bricks-media-picture-ground: #f3f4f6;
 
     --bricks-rgb-base-900: 232 234 239;
     --bricks-rgb-base-0: 22 24 29;

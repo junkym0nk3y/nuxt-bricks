@@ -439,9 +439,23 @@ body.bricks-page .ProseMirror {
     }
 }
 
-.bricks-scrollbox {
+// The scrolling axis belongs to the component: its module sets `overflow-y: auto` or
+// `overflow: auto` at the weight of one class — the weight of this rule (reka sets it
+// inline for the select, which wins anyway). At equal weight the stylesheet that comes
+// last wins, and the order is not held. This rule sits in the entry stylesheet and the
+// components in their chunks; under
+// the stable entry of Nuxt a chunk keeps its name across a deploy that changes the global
+// CSS, a browser keeps its cached copy, and that copy links the entry stylesheet of the
+// older deploy once more, at the end of the head. Every scroll area of the builder (the
+// library, the properties, the canvas, the windows) stopped at once, and only a reload
+// past the cache brought it back. At zero weight the component wins in any order, and the
+// axis it leaves alone stays hidden. The cost: a bare tag rule of the project
+// (`div { overflow: visible }`) now outweighs it as well.
+:where(.bricks-scrollbox) {
     overflow: hidden;
+}
 
+.bricks-scrollbox {
     // Room held for the scrollbar: its arrival must not change the content width
     scrollbar-gutter: stable;
 

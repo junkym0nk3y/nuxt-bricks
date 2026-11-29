@@ -4,6 +4,17 @@
  * behind a chevron. The look is segmented — a vertical divider between the
  * caption and the chevron splits the button in two without splitting the node.
  *
+ * The divider and the chevron are drawn over the right part of the button, and the room
+ * for them is a spacer inside its content rather than a wider right padding. A padding
+ * set from here weighs as much as the size padding of `BricksButton`, and the two sit in
+ * different stylesheets: once the stylesheet of the kit came later, the button got its
+ * own narrow padding back and the chevron lay over the last letter of the caption. The
+ * spacer keeps the room in any order: the gap of the content (0.8rem), the spacer itself
+ * and the right padding of the md size (1.6rem) make the 4rem the divider and the chevron
+ * are placed against. The glow under the button had the same tie with the shadows of the
+ * kit; it hangs on `:not(:disabled, :focus-visible)` now, a weight above them, and leaves
+ * the disabled state and the focus ring to the kit.
+ *
  * The menu content is composed through `as-child`: the surface node and the reka
  * node are one and the same, otherwise the appearance animation (it hangs on
  * `data-state`) and the look would end up on different elements.
@@ -104,6 +115,7 @@ function handleOptionSelect(option: IBrickUiCommonProp): void {
                 >
                     <slot />
                     <span v-if="props.label" :class="$style.label">{{ props.label }}</span>
+                    <span aria-hidden="true" :class="$style.caretRoom" />
                 </BricksButton>
             </DropdownMenuTrigger>
 
@@ -138,11 +150,13 @@ function handleOptionSelect(option: IBrickUiCommonProp): void {
     align-items: stretch;
 
     .actionButton {
-        padding-right: 4rem;
-        box-shadow: 0 0.2rem 0.8rem rgb(var(--bricks-rgb-primary) / 35%);
         transition:
             background-color var(--bricks-default-transition),
             box-shadow var(--bricks-default-transition);
+
+        &:not(:disabled, :focus-visible) {
+            box-shadow: 0 0.2rem 0.8rem rgb(var(--bricks-rgb-primary) / 35%);
+        }
 
         &:not(:disabled):hover {
             box-shadow: 0 0.4rem 1.4rem rgb(var(--bricks-rgb-primary) / 45%);
@@ -151,6 +165,11 @@ function handleOptionSelect(option: IBrickUiCommonProp): void {
 
     .label {
         white-space: nowrap;
+    }
+
+    .caretRoom {
+        flex-shrink: 0;
+        width: 1.6rem;
     }
 
     &:before {

@@ -14,14 +14,20 @@
  * format itself, and the corner button downloads the file instead of opening the
  * full-screen preview — a browser has nothing to put into the lightbox for a DOCX.
  *
- * Only the window of the preview is forced light — a picture stays on a light ground,
- * the way it does on the canvas. The card itself lives in the tokens of the theme: the
- * whole tile used to be light, and in the dark theme a dozen white cards read as a wall
- * of light.
+ * A picture is scaled into the window of the preview whole and lies on
+ * `--bricks-media-picture-ground`: black in the light theme, light in the dark one — why
+ * each, next to the token. A dark mark on a transparent ground fades into the black: the
+ * media picker of the sidebar shows such a file on its checkered ground. The placeholders
+ * of a video and a document stay on a light ground in both themes. The card itself lives
+ * in the tokens of the theme: the whole tile used to be light, and in the dark theme a
+ * dozen white cards read as a wall of light.
  *
  * The frame of a selected tile takes the color of the text rather than the accent: the
  * blue one got lost against the ground of the view and against the pictures themselves.
- * Black in the light theme and white in the dark one stands out from both.
+ * Black in the light theme and white in the dark one stands out from both — except along
+ * the window, where it meets a ground of its own tone (the black margins of a picture in
+ * the light theme, the light window in the dark one): there the badge of the selection
+ * carries the state.
  *
  * A tile is a cell of a `grid` rather than an `option` of a listbox: it picks a file
  * AND carries an action of its own, the full-screen button in its corner. A listbox
@@ -211,6 +217,11 @@ function onItemDragStart(event: DragEvent, item: IMediaItem): void {
 function resolveThumbSrc(item: IMediaItem): string {
     return item.previewUrl ?? item.url;
 }
+
+/** Whether the tile shows the picture itself rather than a placeholder of its format */
+function isPictureTile(item: IMediaItem): boolean {
+    return !isVideoMedia(item) && !isDocumentMedia(item);
+}
 // #endregion
 </script>
 
@@ -268,7 +279,7 @@ function resolveThumbSrc(item: IMediaItem): string {
                     @keydown.space.self.prevent="handleSelectItem(item)"
                     @dragstart="onItemDragStart($event, item)"
                 >
-                    <div :class="$style.thumb">
+                    <div :class="[$style.thumb, { [$style._picture]: isPictureTile(item) }]">
                         <div v-if="isVideoMedia(item)" :class="$style.videoPlaceholder">
                             <BricksIcon :class="$style.placeholderIcon" icon="ta:outline-video" />
                         </div>
@@ -410,6 +421,10 @@ function resolveThumbSrc(item: IMediaItem): string {
     justify-content: center;
     height: 12.6rem;
     background: var(--bricks-base-100);
+
+    &._picture {
+        background: var(--bricks-media-picture-ground);
+    }
 }
 
 .placeholderIcon {

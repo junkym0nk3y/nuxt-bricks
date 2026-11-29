@@ -2,9 +2,12 @@
 /**
  * @description The details panel of the selected page: the publication switch with
  * the live URL, the meta form, the OG image, the routing (an optional section of the
- * module, `usePublishPageSections`), the versions, the page code, the schema and the
- * actions on the page. The page code and the schema close the list, as they close the
- * builder settings: the part a developer looks for comes after the part an editor fills.
+ * module, `usePublishPageSections`), the page code, the schema, the versions and the
+ * actions on the page. The page code and the schema come after the part an editor fills,
+ * as in the builder settings, and the versions close the list: the history is opened
+ * rarely, and its grid of cards, once expanded, would push everything below it away. The
+ * save buttons of the form stand above the versions for the same reason: under an
+ * expanded grid an edit of the page code left them off screen.
  *
  * Decisions held by the markup: with no right to edit, the publication switch stays
  * on screen but blocked — it is also the only place the published state of a page is
@@ -321,13 +324,6 @@ defineExpose({
                 :is-disabled="isSaving || !canEdit"
             />
 
-            <BuilderPublishDetailsPanelVersions
-                :page="props.page"
-                :is-read-only="isClosedToMe"
-                @restore="handleRestoreVersion"
-                @notify="handleVersionsNotify"
-            />
-
             <BuilderPublishPageCodeFields
                 v-model:head-code="headCode"
                 v-model:body-end-code="bodyEndCode"
@@ -362,6 +358,13 @@ defineExpose({
                     {{ t('bricks.publish.dashboard.details.cancel') }}
                 </BricksButton>
             </div>
+
+            <BuilderPublishDetailsPanelVersions
+                :page="props.page"
+                :is-read-only="isClosedToMe"
+                @restore="handleRestoreVersion"
+                @notify="handleVersionsNotify"
+            />
         </div>
 
         <div v-if="isClosedToMe" :class="$style.footer">
