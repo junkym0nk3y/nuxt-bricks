@@ -1,7 +1,11 @@
 import type { IPropertyDefinition, TBrickPropValue } from '../../../../../common/types/brick';
 import type { IGalleryItem } from '../../../../../common/types/content';
 import type { IAccordionItem } from '../../../../../layouts-blocks/types/blockProps';
-import type { IBrickGalleryFieldsConfig } from '../../../../../common/types/index';
+import type {
+    IBrickAccordionFieldsConfig,
+    IBrickGalleryFieldsConfig,
+    TBrickAccordionFieldEditor,
+} from '../../../../../common/types/index';
 
 interface ISelectOption {
     label: string;
@@ -148,8 +152,20 @@ export interface IPropertyMediaPickerEmits {
 export interface IPropertyAccordionItemsEditorProps {
     modelValue?: IAccordionItem[];
     label?: string;
+    /** Editor of each text field of an item; an unset field keeps the rich editor */
+    fields?: IBrickAccordionFieldsConfig;
     /** The editor is shown but takes no action (a device tab of a property nobody adapts) */
     disabled?: boolean;
+}
+
+/** A text field of an accordion item card: which one, its editor and its captions */
+export interface IAccordionItemFieldRow {
+    key: keyof IAccordionItem;
+    editor: TBrickAccordionFieldEditor;
+    label: string;
+    placeholder: string;
+    /** Height of the rich editor area, in pixels */
+    minHeight: number;
 }
 
 export interface IPropertyAccordionItemsEditorEmits {

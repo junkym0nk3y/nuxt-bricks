@@ -3,6 +3,7 @@
  */
 
 import type { TBricksResolvedDeviceSet } from './devices';
+import type { TBrickItemFieldsConfig } from './itemFields';
 
 // Props of the layout blocks live in layouts-blocks/types/blockProps.d.ts
 
@@ -206,11 +207,8 @@ export interface IPropertyDefinition {
         field: string;
         equals: unknown;
     };
-    /** Field configuration for the image-gallery editor */
-    fields?: {
-        title?: boolean;
-        tags?: boolean;
-    };
+    /** Field configuration of the list editors (image-gallery, accordion-items) */
+    fields?: TBrickItemFieldsConfig;
     /** Name of the property to store svgContent in when an SVG is picked from the gallery */
     svgContentProperty?: string;
     /**

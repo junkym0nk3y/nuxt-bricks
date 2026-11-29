@@ -1,24 +1,19 @@
 import type { TBrickDemoValues } from './brick';
+import type { TBrickItemFieldsConfig } from './itemFields';
 
 export type { TBrickDemoValues } from './brick';
+export type {
+    IBrickAccordionFieldsConfig,
+    IBrickGalleryFieldsConfig,
+    TBrickAccordionFieldEditor,
+    TBrickItemFieldsConfig,
+} from './itemFields';
 
 export interface IBrickFileStructure {
     category?: string;
     description?: string;
     values: Record<string, IBrickValues>;
     slots?: Record<string, IBrickSlotDefinition> | Array<string | IBrickSlotDefinition>;
-}
-
-/**
- * Configuration of the additional fields of the image-gallery editor.
- */
-export interface IBrickGalleryFieldsConfig {
-    /** Whether to show the title field (default: true) */
-    title?: boolean;
-    /** Whether to show the caption field (default: false) */
-    caption?: boolean;
-    /** Whether to show the tags editor (default: false) */
-    tags?: boolean;
 }
 
 export interface IBrickShowWhen {
@@ -51,8 +46,11 @@ export interface IBrickValues {
     desc?: string;
     vars?: TBrickDemoValues[];
     listDelimiter?: string;
-    /** Field configuration for the image gallery */
-    fields?: IBrickGalleryFieldsConfig;
+    /**
+     * Field configuration of a list editor: `{ title: true, tags: true }` for
+     * image-gallery, `{ title: 'input', content: 'textarea' }` for accordion-items
+     */
+    fields?: TBrickItemFieldsConfig;
     /** When a prop with forceRender changes, the component is recreated entirely (for lazy loading) */
     forceRender?: boolean;
     /** Minimum value for number properties */

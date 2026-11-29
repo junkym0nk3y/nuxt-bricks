@@ -88,7 +88,7 @@ function handleBlur(event: FocusEvent): void {
                 :disabled="props.disabled"
                 :maxlength="props.maxLength"
                 :rows="props.rows"
-                :aria-label="props.label || props.placeholder || undefined"
+                :aria-label="props.ariaLabel || props.label || props.placeholder || undefined"
                 :aria-invalid="Boolean(props.errorMessage)"
                 @input="handleInput"
                 @blur="handleBlur"

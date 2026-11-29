@@ -138,6 +138,11 @@ export interface IBricksFieldErrorProps {
 export interface IBricksTextareaProps {
     value: string | null | undefined;
     label?: string;
+    /**
+     * Accessible name of the field when the caller labels it with markup of its own: the
+     * placeholder alone names every field of a list the same way.
+     */
+    ariaLabel?: string;
     disabled?: boolean;
     placeholder?: string;
     maxLength?: number;

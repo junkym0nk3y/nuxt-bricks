@@ -3,6 +3,7 @@
 | File                          | Purpose                                                                                                                                                                           |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `componentCategories.ts`      | Grouping the library components by category for the sidebar (a Map, so that a category never becomes a key of an object)                                                          |
+| `itemFields.ts`               | Reading the `fields` of a list editor (switches for the gallery, the editor of each accordion field) and showing a stored HTML value as plain text for a plain field              |
 | `jsonHighlight.ts`            | The lexer of the JSON highlight layer of the property editor (tokens as data, never an HTML string)                                                                               |
 | `normalizeVariantProps.ts`    | Normalizing the data of a variant into the props of an editor component (select/switch/the base shape + min/max/step/unit)                                                        |
 | `propertyEditorComponents.ts` | The map "a property type → an editor component" for the properties panel (three of them static: mixed imports)                                                                    |

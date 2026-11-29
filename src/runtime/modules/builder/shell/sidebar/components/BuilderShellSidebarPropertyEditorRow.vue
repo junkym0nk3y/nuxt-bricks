@@ -2,6 +2,10 @@
 // #region Imports
 // Types
 import type { IGalleryItem } from '../../../../common/types/content';
+import type {
+    IBrickAccordionFieldsConfig,
+    IBrickGalleryFieldsConfig,
+} from '../../../../common/types/index';
 import type { TBrickPropValue } from '../../../../common/types/brick';
 import type { IAccordionItem } from '../../../../layouts-blocks/types/blockProps';
 import type {
@@ -19,6 +23,7 @@ import { PROPERTY_TEXT_MAX_LENGTH } from './property-editors/types';
 // Utils
 import { resolveBricksLabel } from '../../../../common/utils/i18nLabels';
 import { normalizeVariantProps } from '../utils/normalizeVariantProps';
+import { readAccordionFields, readGalleryFields } from '../utils/itemFields';
 // #endregion
 
 // #region Props
@@ -57,6 +62,13 @@ const isImageGalleryEditor = computed<boolean>(() => props.type === 'image-galle
  */
 const rowCaption = computed<string>(() => resolvedDescription.value || props.variant.label);
 const isAccordionItemsEditor = computed<boolean>(() => props.type === 'accordion-items');
+/** `fields` of the property as each list editor reads it (`utils/itemFields.ts`) */
+const galleryFields = computed<IBrickGalleryFieldsConfig | undefined>(() =>
+    readGalleryFields(props.variant.property.fields)
+);
+const accordionFields = computed<IBrickAccordionFieldsConfig>(() =>
+    readAccordionFields(props.variant.property.fields)
+);
 const isColorEditor = computed<boolean>(() => props.type === 'color');
 const shouldShowLabel = computed<boolean>(() => {
     if (!props.variant?.label || props.variant?.property?.description) {
@@ -183,7 +195,7 @@ function handleAccordionItemsChange(value: IAccordionItem[]): void {
                 :is="resolvedEditorComponent"
                 :label="rowCaption"
                 :model-value="(props.variant.value as IGalleryItem[]) || []"
-                :fields="props.variant.property.fields"
+                :fields="galleryFields"
                 :disabled="props.variant.disabled"
                 @update:model-value="handleImageGalleryChange"
                 @open-gallery="handleImageGalleryOpen"
@@ -202,6 +214,7 @@ function handleAccordionItemsChange(value: IAccordionItem[]): void {
                 :is="resolvedEditorComponent"
                 :label="props.variant.label"
                 :model-value="(props.variant.value as IAccordionItem[]) || []"
+                :fields="accordionFields"
                 :disabled="props.variant.disabled"
                 @update:model-value="handleAccordionItemsChange"
             />
