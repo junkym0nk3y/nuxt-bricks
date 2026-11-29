@@ -1,6 +1,9 @@
 import { translateBricksKey } from '../../../common/utils/globalI18n';
 import { PAGE_CONFLICT_CODES } from '../../../common/constants/publish';
-import { BRICKS_STATEMENT_TIMEOUT_MESSAGE_KEY } from '../../../common/constants/apiErrors';
+import {
+    BRICKS_API_ERROR_CODES,
+    BRICKS_STATEMENT_TIMEOUT_MESSAGE_KEY,
+} from '../../../common/constants/apiErrors';
 import type { TRequestErrorLike } from '../../../common/types/bricks-api';
 import {
     isRequestTimeoutError,
@@ -42,6 +45,24 @@ export function isRevisionConflictError(error: unknown): boolean {
     }
 
     return extractConflictCode((error ?? {}) as TRequestErrorLike) === PAGE_CONFLICT_CODES.revision;
+}
+
+/**
+ * Whether the error is the refusal of a write into a page closed to this account. Both
+ * shapes, as `isRevisionConflictError` takes them.
+ *
+ * @param error - The error of a request.
+ * @returns Whether it is.
+ */
+export function isPageAccessDeniedError(error: unknown): boolean {
+    if (error instanceof RequestError) {
+        return error.conflictCode === BRICKS_API_ERROR_CODES.pageAccessDenied;
+    }
+
+    return (
+        extractConflictCode((error ?? {}) as TRequestErrorLike) ===
+        BRICKS_API_ERROR_CODES.pageAccessDenied
+    );
 }
 
 /**
@@ -158,9 +179,10 @@ function refreshPagesDetached(refreshPages: () => Promise<void>): void {
  * locking conflict turns into a localized message, and before that the page list
  * is refreshed (fresh revisions) — so a repeated save goes out with an up-to-date
  * precondition and knowingly overwrites somebody else's changes. The refresh is
- * bounded by a deadline, see `refreshPagesWithinDeadline`. An abort by the timeout
- * is a branch of its own: there the refresh is let go without being waited for.
- * The remaining errors are returned as they are.
+ * bounded by a deadline, see `refreshPagesWithinDeadline`. A refusal of a page closed
+ * to this account refreshes the list the same way and keeps its own error. An abort by
+ * the timeout is a branch of its own: there the refresh is let go without being waited
+ * for. The remaining errors are returned as they are.
  *
  * @param error - The original request error.
  * @param refreshPages - Callback refreshing the page list.
@@ -180,6 +202,16 @@ export async function toPageWriteError(
     // to arrive at once rather than through one more read ceiling
     if (isRequestTimeoutError(error)) {
         refreshPagesDetached(refreshPages);
+
+        return error instanceof Error ? error : new Error(String(error));
+    }
+
+    // A page closed meanwhile: the list is read anew before the refusal is shown, so the
+    // row learns that the page is closed — the dashboard locks the panel by it and the
+    // builder turns read-only. Without the read the fields stayed enabled, and every next
+    // attempt failed the same way
+    if (isPageAccessDeniedError(error)) {
+        await refreshPagesWithinDeadline(refreshPages);
 
         return error instanceof Error ? error : new Error(String(error));
     }
@@ -272,6 +304,24 @@ export function toRequestError(method: string, url: string, error: unknown): Err
 
     if (error instanceof RequestError) {
         return error;
+    }
+
+    // A page closed to this account — above the transport passthrough as well: the
+    // person reads why the write failed rather than the status line of the request, and
+    // the code stays on the error for the builder to switch to view mode by. A refused
+    // deletion says its own thing: it is about who owns the page, not about a closed
+    // access — the page may well stay open to the person
+    if (isPageAccessDeniedError(error)) {
+        return new RequestError(
+            translateBricksKey(
+                method === 'DELETE'
+                    ? 'bricks.publish.access.deleteDenied'
+                    : 'bricks.publish.access.saveDenied'
+            ),
+            extractStatusCode((error ?? {}) as TRequestErrorLike),
+            BRICKS_API_ERROR_CODES.pageAccessDenied,
+            error
+        );
     }
 
     if (error instanceof Error && error.message.includes('/api/')) {

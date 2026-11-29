@@ -80,6 +80,14 @@ export interface IPagesListWriteStoreDeps {
 }
 
 /**
+ * The narrow contract of the store for writing the access of a page into its row
+ * (`utils/pagesListWrite.writePageAccessInList`).
+ */
+export interface IPageAccessListWriteStoreDeps extends IPagesListWriteStoreDeps {
+    invalidatePendingPagesLoad: () => void;
+}
+
+/**
  * The narrow contract of the store for the write operations of the current landing
  * (`utils/currentPageWrite.ts`) — DI instead of a direct import of the store, so
  * that the logic is tested without Pinia.
@@ -88,6 +96,7 @@ export interface ICurrentPageWriteStoreDeps {
     currentFormState: TPublishFormState;
     validationErrors: Record<string, string>;
     generalError: string;
+    pageAccessDenied: boolean;
     editingPageId: string | number | null;
     lastSuccessfulSaveAt: number;
     beginWrite: () => number | null;

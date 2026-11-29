@@ -4,6 +4,7 @@
 import type { TSidebarView } from '../../../../common/types/brick';
 import type { IMediaItem, TMediaGalleryContext } from '../../../../common/types/media';
 import type { ISidebarProps, ISidebarEmits } from '../types/components';
+import type { IParsedSchemaFile } from '../../../publish/types/composables';
 
 // Vue
 import { computed, ref, watch } from 'vue';
@@ -113,6 +114,15 @@ function handleTogglePublished(published: boolean): void {
     emit('togglePublished', published);
 }
 
+/**
+ * Forwards a picked schema file upwards: the image resolver lives on the page.
+ *
+ * @param file - The parsed schema file.
+ */
+function handleImportSchema(file: IParsedSchemaFile): void {
+    emit('importSchema', file);
+}
+
 // Expose method for parent to call when media is selected from gallery
 defineExpose({
     handleMediaSelect,
@@ -152,9 +162,11 @@ watch(isVisible, (visible) => {
                     key="publish"
                     ref="publishViewRef"
                     :is-template="props.isTemplate"
+                    :is-schema-importing="props.isSchemaImporting"
                     @close="handleClosePublish"
                     @open-media-gallery="handleOpenMediaGallery"
                     @toggle-published="handleTogglePublished"
+                    @import-schema="handleImportSchema"
                 />
 
                 <BuilderShellSidebarSchemaTreeView

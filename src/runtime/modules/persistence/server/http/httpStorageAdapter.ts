@@ -22,6 +22,7 @@ import {
     normalizeRows,
 } from './httpAdapterHelpers';
 import { createHttpMediaMethods } from './httpMediaMethods';
+import { createHttpPageAccessMethods, withOpenPageAccess } from './httpPageAccessMethods';
 import { createHttpTemplateMethods } from './httpTemplateMethods';
 import { getPageAddressKey } from '../../../common/utils/bricks/pageAddress';
 import type { IBricksPageAddress } from '../../../common/types/pageAddress';
@@ -82,7 +83,7 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
         async listPages(): Promise<TBricksPageSummaryRow[]> {
             const raw = await client.request('GET', '');
 
-            return normalizeRows<TBricksPageSummaryRow>(raw, 'GET pages');
+            return normalizeRows<TBricksPageSummaryRow>(raw, 'GET pages').map(withOpenPageAccess);
         },
 
         /**
@@ -92,7 +93,7 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
             try {
                 const raw = await client.request('GET', String(id));
 
-                return normalizeRow<IBricksPageRow>(raw, `GET page ${id}`);
+                return withOpenPageAccess(normalizeRow<IBricksPageRow>(raw, `GET page ${id}`));
             } catch (error: unknown) {
                 if (isNotFoundError(error)) {
                     return null;
@@ -138,7 +139,7 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
 
                 // A backend written before the page code fields does not return them:
                 // the page then simply has no code and stays indexable
-                return {
+                return withOpenPageAccess({
                     ...row,
                     thumbnailUrl: row.thumbnailUrl ?? null,
                     revision: row.revision ?? 0,
@@ -146,7 +147,7 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
                     headCode: row.headCode ?? null,
                     bodyEndCode: row.bodyEndCode ?? null,
                     noindex: row.noindex ?? false,
-                } as IBricksPageRow;
+                } as IBricksPageRow);
             } catch (error: unknown) {
                 if (isNotFoundError(error)) {
                     return null;
@@ -162,12 +163,15 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
          * BricksPageAddressConflictError. A 409 with no code or with an unfamiliar
          * one is a generic error (otherwise any unrelated conflict of the backend's —
          * a quota, a state — would make the UI offer a rename).
+         *
+         * The author is not sent: the external contract has no field for it, and the
+         * page reads as one with no author (see `httpPageAccessMethods.ts`).
          */
         async createPage(payload: ICreatePagePayload): Promise<IBricksPageRow> {
             try {
                 const raw = await client.request('POST', '', payload);
 
-                return normalizeRow<IBricksPageRow>(raw, 'POST page');
+                return withOpenPageAccess(normalizeRow<IBricksPageRow>(raw, 'POST page'));
             } catch (error: unknown) {
                 if (isConflictError(error) && error.errorCode === PAGE_CONFLICT_CODES.pagename) {
                     throw new BricksPageAddressConflictError();
@@ -195,7 +199,7 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
             try {
                 const raw = await client.request('PATCH', String(id), payload);
 
-                return normalizeRow<IBricksPageRow>(raw, `PATCH page ${id}`);
+                return withOpenPageAccess(normalizeRow<IBricksPageRow>(raw, `PATCH page ${id}`));
             } catch (error: unknown) {
                 if (isNotFoundError(error)) {
                     return null;
@@ -261,5 +265,6 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
 
         ...createHttpMediaMethods(client),
         ...createHttpTemplateMethods(client),
+        ...createHttpPageAccessMethods(),
     };
 }

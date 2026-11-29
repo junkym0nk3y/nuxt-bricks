@@ -1,6 +1,6 @@
 // #region Imports
 // Types
-import type { IMediaItem } from '../../src/runtime/modules/common/types/media';
+import type { IMediaItem, IMediaTrashItem } from '../../src/runtime/modules/common/types/media';
 import type {
     ICreateMediaPayload,
     IUploadFileParams,
@@ -16,9 +16,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Utils
 import {
-    cleanupPageThumbnail,
-    deleteMediaWithFile,
     discardUnregisteredMediaFile,
+    emptyMediaTrash,
+    purgeTrashedMediaWithFiles,
     registerUploadedMedia,
     uploadMediaFiles,
 } from '../../src/runtime/modules/persistence/server/utils/mediaOrchestration';
@@ -51,16 +51,32 @@ function makeMediaItem(overrides: Partial<IMediaItem> = {}): IMediaItem {
 }
 
 /**
+ * Builds a media record lying in the trash.
+ *
+ * @param overrides - Fields to override.
+ */
+function makeTrashItem(overrides: Partial<IMediaItem> = {}): IMediaTrashItem {
+    return {
+        ...makeMediaItem(overrides),
+        deletedAt: '2026-11-28T00:00:00.000Z',
+        deletedByName: null,
+        trashedCategoryLabel: null,
+    };
+}
+
+/**
  * Журналируемые фейки адаптеров: каждый вызов пишется в calls.
  *
  * `createMediaErrors` — очередь отказов по попыткам: первый элемент достаётся
  * первому вызову, второй — повтору. Пустое место в очереди означает успех.
  */
 function makeDeps(overrides: {
-    getMedia?: IMediaItem | null;
+    trashed?: IMediaTrashItem[];
     createMediaError?: Error;
     createMediaErrors?: (Error | null)[];
     deleteFileError?: Error;
+    /** Only these URLs fail to delete; absent — the rule of `deleteFileError` */
+    failingUrls?: string[];
     isOwned?: boolean;
 }): { deps: IMediaOrchestrationDeps; calls: string[] } {
     const calls: string[] = [];
@@ -69,10 +85,6 @@ function makeDeps(overrides: {
 
     const deps: IMediaOrchestrationDeps = {
         storage: {
-            async getMedia(id: number): Promise<IMediaItem | null> {
-                calls.push(`getMedia:${id}`);
-                return overrides.getMedia ?? null;
-            },
             async createMedia(payload: ICreateMediaPayload): Promise<IMediaItem> {
                 calls.push(`createMedia:${payload.url}`);
                 const queuedError = createErrors[createAttempt];
@@ -87,8 +99,21 @@ function makeDeps(overrides: {
                 }
                 return makeMediaItem({ url: payload.url, filename: payload.filename });
             },
-            async deleteMedia(id: number): Promise<boolean> {
-                calls.push(`deleteMedia:${id}`);
+            async listTrashedMedia(): Promise<IMediaTrashItem[]> {
+                return overrides.trashed ?? [];
+            },
+            // The adapter's half: finds the record, has the files removed, deletes the row
+            async purgeTrashedMedia(id, removeFiles): Promise<boolean> {
+                calls.push(`purgeTrashedMedia:${id}`);
+                const item = (overrides.trashed ?? []).find((candidate) => candidate.id === id);
+
+                if (!item) {
+                    return false;
+                }
+
+                await removeFiles(item);
+                calls.push(`deleteRow:${id}`);
+
                 return true;
             },
         },
@@ -107,6 +132,9 @@ function makeDeps(overrides: {
             },
             async deleteFile(url: string): Promise<void> {
                 calls.push(`deleteFile:${url}`);
+                if (overrides.failingUrls?.includes(url)) {
+                    throw new Error('s3 down');
+                }
                 if (overrides.deleteFileError) {
                     throw overrides.deleteFileError;
                 }
@@ -288,76 +316,60 @@ describe('uploadMediaFiles + registerUploadedMedia: файл и запись д�
     });
 });
 
-describe('deleteMediaWithFile: file-first удаление', () => {
-    it('возвращает false для несуществующей записи, файлы не трогает', async () => {
-        const { deps, calls } = makeDeps({ getMedia: null });
+describe('purgeTrashedMediaWithFiles: файл раньше записи', () => {
+    it('возвращает false, если записи нет в корзине, файлы не трогает', async () => {
+        const { deps, calls } = makeDeps({ trashed: [] });
 
-        expect(await deleteMediaWithFile(deps, 7)).toBe(false);
-        expect(calls).toEqual(['getMedia:7']);
+        expect(await purgeTrashedMediaWithFiles(deps, 7)).toBe(false);
+        expect(calls).toEqual(['purgeTrashedMedia:7']);
     });
 
     it('удаляет файл, затем запись', async () => {
-        const media = makeMediaItem();
-        const { deps, calls } = makeDeps({ getMedia: media });
+        const media = makeTrashItem();
+        const { deps, calls } = makeDeps({ trashed: [media] });
 
-        expect(await deleteMediaWithFile(deps, 7)).toBe(true);
+        expect(await purgeTrashedMediaWithFiles(deps, 7)).toBe(true);
         expect(calls).toEqual([
-            'getMedia:7',
+            'purgeTrashedMedia:7',
             `isOwnedUrl:${media.url}`,
             `deleteFile:${media.url}`,
-            'deleteMedia:7',
+            'deleteRow:7',
         ]);
     });
 
-    it('при ошибке хранилища бросает 502 и сохраняет запись (безопасный ретрай)', async () => {
-        const { deps, calls } = makeDeps({
-            getMedia: makeMediaItem(),
-            deleteFileError: new Error('s3 down'),
+    it('при отказе хранилища по файлу бросает 502 и оставляет запись целой, с вариантами', async () => {
+        const media = makeTrashItem({
+            previewUrl: 'https://storage.example.com/my-bucket/bricks-media/uuid-preview.webp',
         });
+        const { deps, calls } = makeDeps({ trashed: [media], failingUrls: [media.url] });
 
-        await expect(deleteMediaWithFile(deps, 7)).rejects.toMatchObject({ statusCode: 502 });
-        expect(calls).not.toContain('deleteMedia:7');
+        await expect(purgeTrashedMediaWithFiles(deps, 7)).rejects.toMatchObject({
+            statusCode: 502,
+        });
+        expect(calls).not.toContain('deleteRow:7');
+        // A restore after the refusal must find the thumbnail where the record points
+        expect(calls).not.toContain(`deleteFile:${media.previewUrl}`);
     });
 
     it('URL вне managed-хранилища: удаляет только запись, файл не трогает', async () => {
-        const media = makeMediaItem({ url: 'https://cdn.example.com/external.png' });
-        const { deps, calls } = makeDeps({ getMedia: media, isOwned: false });
+        const media = makeTrashItem({ url: 'https://cdn.example.com/external.png' });
+        const { deps, calls } = makeDeps({ trashed: [media], isOwned: false });
 
-        expect(await deleteMediaWithFile(deps, 7)).toBe(true);
+        expect(await purgeTrashedMediaWithFiles(deps, 7)).toBe(true);
         expect(calls).not.toContain(`deleteFile:${media.url}`);
-        expect(calls).toContain('deleteMedia:7');
+        expect(calls).toContain('deleteRow:7');
     });
 });
 
-describe('cleanupPageThumbnail: best-effort чистка превью', () => {
-    it('пропускает пустой и посторонний URL', async () => {
-        const { deps, calls } = makeDeps({ isOwned: false });
+describe('emptyMediaTrash: очистка корзины', () => {
+    it('отказ хранилища по одному файлу не останавливает остальные и попадает в счёт', async () => {
+        const stuck = makeTrashItem({ id: 7, url: 'https://storage.example.com/b/stuck.webp' });
+        const fine = makeTrashItem({ id: 8, url: 'https://storage.example.com/b/fine.webp' });
+        const { deps, calls } = makeDeps({ trashed: [stuck, fine], failingUrls: [stuck.url] });
 
-        await cleanupPageThumbnail(deps.publish, null);
-        await cleanupPageThumbnail(deps.publish, undefined);
-        await cleanupPageThumbnail(deps.publish, 'https://cdn.example.com/x.webp');
-
-        expect(calls.filter((call) => call.startsWith('deleteFile'))).toEqual([]);
-    });
-
-    it('удаляет managed-превью (URL с cache-buster передаётся адаптеру как есть)', async () => {
-        const { deps, calls } = makeDeps({});
-        const url = 'https://storage.example.com/my-bucket/bricks-thumbnails/page-1.webp?v=42';
-
-        await cleanupPageThumbnail(deps.publish, url);
-
-        expect(calls).toContain(`deleteFile:${url}`);
-    });
-
-    it('глотает ошибку хранилища — удаление страницы не блокируется', async () => {
-        const { deps } = makeDeps({ deleteFileError: new Error('s3 down') });
-
-        await expect(
-            cleanupPageThumbnail(
-                deps.publish,
-                'https://storage.example.com/my-bucket/bricks-thumbnails/page-1.webp'
-            )
-        ).resolves.toBeUndefined();
+        await expect(emptyMediaTrash(deps)).resolves.toEqual({ purgedCount: 1, failedCount: 1 });
+        expect(calls).not.toContain('deleteRow:7');
+        expect(calls).toContain('deleteRow:8');
     });
 });
 

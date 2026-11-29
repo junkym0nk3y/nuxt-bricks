@@ -14,6 +14,7 @@ import type { IMediaGalleryFileDrop, IMediaGalleryFileDropOptions } from '../typ
 
 // Utils
 import { countDraggedFiles } from '../utils/draggedFiles';
+import { isMediaItemDrag } from '../utils/mediaItemDrag';
 
 // Vue
 import { computed, onUnmounted, ref } from 'vue';
@@ -174,6 +175,12 @@ export function useMediaGalleryFileDrop(
         }
 
         resetFileDrop();
+
+        // A file of the library let go past a folder is not an upload: Chrome puts the
+        // picture of a dragged tile into `files`, and taking it would upload a copy
+        if (isMediaItemDrag(event.dataTransfer)) {
+            return;
+        }
 
         const files = event.dataTransfer?.files;
 

@@ -7,6 +7,10 @@ import {
 } from '../../../../../../modules/persistence/server/utils/handlerHelpers';
 import { validateRestoreVersionPayload } from '../../../../../../modules/persistence/server/utils/payloadValidation';
 import { restorePageVersion } from '../../../../../../modules/persistence/server/utils/pageVersionRestore';
+import {
+    assertCanEditPage,
+    resolvePageAccessViewer,
+} from '../../../../../../modules/persistence/server/utils/pageAccessGuard';
 
 /**
  * POST /api/bricks/:id/versions/:versionId/restore — rolls a page back to a version.
@@ -30,6 +34,9 @@ import { restorePageVersion } from '../../../../../../modules/persistence/server
  * last-write-wins, with no precondition: DELETE `/api/bricks/:id`, the
  * thumbnail-only PATCH (the fire-and-forget preview after a canvas snapshot) and
  * the `published` toggle — single-field operations that overwrite no content.
+ *
+ * A rollback is a write of the page, so a closed page refuses it the way it refuses a save
+ * (403 `PAGE_ACCESS_DENIED`), and a page with no author takes the one who rolled it back.
  */
 export default defineEventHandler(async (event) => {
     const id = requireNumericId(event);
@@ -40,11 +47,16 @@ export default defineEventHandler(async (event) => {
             await readNormalizedBody<Record<string, unknown>>(event)
         );
 
+        const storage = useBricksStorageAdapter();
+
+        await assertCanEditPage(event, storage, id);
+
         return await restorePageVersion(
-            { storage: useBricksStorageAdapter() },
+            { storage },
             id,
             versionId,
-            expectedRevision
+            expectedRevision,
+            resolvePageAccessViewer(event).userId
         );
     } catch (error: unknown) {
         toPageHttpError(error, 'Failed to restore page version');

@@ -9,6 +9,7 @@ import type {
 } from '../../../../common/types/brick';
 import type { IMediaGalleryPickFilter, TMediaGalleryContext } from '../../../../common/types/media';
 import type { ISkippedBrick } from '../../../core/types/componentLibrary';
+import type { IParsedSchemaFile } from '../../../publish/types/composables';
 import type { ISchemaTreeMoveRequest } from './composables';
 import type { Component, ComputedRef, Ref, ShallowRef } from 'vue';
 
@@ -30,6 +31,8 @@ export interface ISidebarProps {
     isLibraryLoading: boolean;
     /** The editor holds a template: the settings panel keeps the styling alone */
     isTemplate?: boolean;
+    /** A schema file is going through the image resolver of the page */
+    isSchemaImporting?: boolean;
 }
 
 export interface ISidebarEmits {
@@ -37,6 +40,11 @@ export interface ISidebarEmits {
     retryLibrary: [];
     /** The publication switch of the publish settings; the write belongs to the page */
     togglePublished: [published: boolean];
+    /**
+     * A schema file picked in the publish settings; the page owns the image resolver,
+     * so it applies the file to the canvas
+     */
+    importSchema: [file: IParsedSchemaFile];
 }
 
 export interface ISidebarComponentsViewProps {
@@ -108,12 +116,29 @@ export interface ISidebarPublishViewProps {
      * address, SEO text or publication: those are set when a page is created from it.
      */
     isTemplate?: boolean;
+    /** A schema file is going through the image resolver of the page */
+    isSchemaImporting?: boolean;
 }
 
 export interface ISidebarPublishViewEmits {
     close: [];
     openMediaGallery: [];
     togglePublished: [published: boolean];
+    importSchema: [file: IParsedSchemaFile];
+}
+
+/** The schema transfer section of the publish settings of a page */
+export interface ISidebarPublishSchemaProps {
+    /** Pagename of the open page: the name of the exported file */
+    pagename: string;
+    /** A schema file is going through the image resolver of the page */
+    isImporting?: boolean;
+    /** A write of the page is under way: the import waits for it */
+    disabled?: boolean;
+}
+
+export interface ISidebarPublishSchemaEmits {
+    importFile: [file: IParsedSchemaFile];
 }
 
 export interface ISidebarPublishSocialImageProps {

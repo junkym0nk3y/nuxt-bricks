@@ -1,5 +1,6 @@
 import type { IBricksSchema } from './brick';
 import type { TBricksPageDeviceSet } from './devices';
+import type { IPageAccessFields } from './pageAccess';
 
 /**
  * Common shape of an API/fetch/database error: covers createError (h3), FetchError
@@ -73,7 +74,7 @@ export interface IBricksPageCode {
  * The database returns snake_case; the keys are camelized on the way out by
  * `toCamelCase` (common/utils/case-transform.ts).
  */
-export interface IBricksPageRow extends IBricksPageMetadata, IBricksPageCode {
+export interface IBricksPageRow extends IBricksPageMetadata, IBricksPageCode, IPageAccessFields {
     id: number;
     /** Monotonic counter of row changes — the precondition of optimistic locking */
     revision: number;
@@ -90,8 +91,14 @@ export type TBricksPageSummaryRow = Omit<IBricksPageRow, 'schema'>;
 
 /**
  * Data shape for the frontend (a flat structure without settings).
+ *
+ * The access fields are optional here, unlike in the server row: the public projection
+ * does not carry them, and an external backend that does not know of authors sends
+ * none — the page is then read as one with no author and an open access. They are read
+ * through `readPageAccessFields` alone, so that the default lives in one place.
  */
-export interface IPublishedPage extends IBricksPageMetadata, IBricksPageCode {
+export interface IPublishedPage
+    extends IBricksPageMetadata, IBricksPageCode, Partial<IPageAccessFields> {
     id: number;
     /**
      * Revision of the editorial row for optimistic locking. Optional only because
@@ -107,9 +114,9 @@ export interface IPublishedPage extends IBricksPageMetadata, IBricksPageCode {
 
 /**
  * Client-side page summary (the editorial list without `schema`): meta, routing,
- * `thumbnailUrl` and `revision` — everything the dashboard and the preconditions
- * need. The editor and the duplication get the schema with the point lookup
- * `GET /api/bricks/:id`.
+ * `thumbnailUrl`, `revision` and the access fields — everything the dashboard, the
+ * preconditions and the lock of a closed page need. The editor and the duplication get
+ * the schema with the point lookup `GET /api/bricks/:id`.
  */
 export type TPublishedPageSummary = Omit<IPublishedPage, 'schema' | 'isPreview'>;
 

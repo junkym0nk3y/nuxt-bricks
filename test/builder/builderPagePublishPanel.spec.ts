@@ -7,7 +7,7 @@ import { computed, effectScope, ref, type EffectScope, type Ref } from 'vue';
 // #endregion
 
 /**
- * The publish panel after a refused write.
+ * The publish panel after a refused write, and the snapshot a successful save commits.
  *
  * The promise "the fields will be lit up" rested on opening the panel through the
  * toggle of the rail, and it held badly: with the panel already open the toggle
@@ -55,7 +55,7 @@ const {
     },
     componentsStoreMock: {
         selectedComponent: null,
-        exportSchema: vi.fn(() => ({ components: [] })),
+        exportSchema: vi.fn((): IBricksSchema => ({ components: [] })),
         loadSchema: vi.fn(),
     },
     sidebarStoreMock: {
@@ -164,6 +164,7 @@ vi.stubGlobal('__BRICKS_TEST_CLIENT__', true);
 
 import { useBuilderPage } from '../../src/runtime/modules/builder/app/composables/useBuilderPage';
 import type { IUseBuilderPageReturn } from '../../src/runtime/modules/builder/app/types/composables';
+import type { IBricksSchema } from '../../src/runtime/modules/common/types/brick';
 
 /**
  * Raises the builder page in an effectScope with a session token under control.
@@ -173,7 +174,11 @@ import type { IUseBuilderPageReturn } from '../../src/runtime/modules/builder/ap
  * @returns The scope, the API of the page and the invalidation of the session.
  */
 async function mountBuilderPage(
-    overrides: { switchToSavedPage?: () => Promise<void>; isSessionReady?: Ref<boolean> } = {}
+    overrides: {
+        switchToSavedPage?: () => Promise<void>;
+        commitSavedSnapshot?: () => void;
+        isSessionReady?: Ref<boolean>;
+    } = {}
 ): Promise<{
     scope: EffectScope;
     page: IUseBuilderPageReturn;
@@ -202,7 +207,7 @@ async function mountBuilderPage(
             },
             renameSession: vi.fn(async () => undefined),
             switchToSavedPage: overrides.switchToSavedPage ?? vi.fn(async () => undefined),
-            commitSavedSnapshot: vi.fn(),
+            commitSavedSnapshot: overrides.commitSavedSnapshot ?? vi.fn(),
             sessionToken,
             isSessionReady: overrides.isSessionReady ?? ref(true),
         })
@@ -289,6 +294,38 @@ describe('the publish panel after a refused write', () => {
         expect(sidebarStoreMock.showSidebarView).toHaveBeenCalledWith('publish');
         expect(sidebarStoreMock.toggleSidebarView).not.toHaveBeenCalled();
         expect(publishStoreMock.clearErrors).not.toHaveBeenCalled();
+
+        scope.stop();
+    });
+});
+
+describe('the saved snapshot after a save', () => {
+    beforeEach(() => {
+        publishStoreMock.publishCurrentPage.mockReset();
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+        componentsStoreMock.exportSchema.mockImplementation(() => ({ components: [] }));
+        vi.restoreAllMocks();
+    });
+
+    it('commits the canvas the save sent rather than an edit made while it flew', async () => {
+        const commitSavedSnapshot = vi.fn();
+        const { scope, page } = await mountBuilderPage({ commitSavedSnapshot });
+        const sentSchema = { components: [{ id: 'sent' }] } as unknown as IBricksSchema;
+        const editedSchema = { components: [{ id: 'edited' }] } as unknown as IBricksSchema;
+
+        // Every export after the first one sees a canvas edited during the request: that
+        // edit has not reached the server and has to stay unsaved, with its draft
+        componentsStoreMock.exportSchema
+            .mockReturnValueOnce(sentSchema)
+            .mockReturnValue(editedSchema);
+        publishStoreMock.publishCurrentPage.mockResolvedValueOnce(7);
+
+        await page.handleSaveDraft();
+
+        expect(commitSavedSnapshot).toHaveBeenCalledWith(0, sentSchema);
 
         scope.stop();
     });

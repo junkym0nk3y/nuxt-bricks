@@ -39,7 +39,7 @@ export function useBuilderPageWrite(options: IBuilderPageWriteOptions): IUseBuil
     const { t } = useI18n();
     const componentsStore = useComponentsStore();
     const publishStore = usePublishStore();
-    const { showToast } = useBuilderToast();
+    const { showToast, showActionToast } = useBuilderToast();
     const { captureAndUploadThumbnail } = usePageThumbnail(sessionToken);
     // #endregion
 
@@ -143,7 +143,7 @@ export function useBuilderPageWrite(options: IBuilderPageWriteOptions): IUseBuil
                 // `renameSession` awaits `router.replace`, and a navigation caught
                 // within that time would make the commit somebody else's
                 await renameSession(currentAddress);
-                commitSavedSnapshot(startedIn);
+                commitSavedSnapshot(startedIn, schema);
             }
             return true;
         }
@@ -156,6 +156,15 @@ export function useBuilderPageWrite(options: IBuilderPageWriteOptions): IUseBuil
             showToast(
                 withPageContext(t('bricks.publish.toasts.savePageFailed'), operationPageLabel),
                 'error'
+            );
+            return false;
+        }
+
+        if (publishStore.pageAccessDenied) {
+            handleAccessDenied(startedIn);
+            publishStore.setCurrentFormField(
+                'published',
+                publishStore.editingPageSavedPublished ?? previousPublished
             );
             return false;
         }
@@ -175,6 +184,40 @@ export function useBuilderPageWrite(options: IBuilderPageWriteOptions): IUseBuil
         );
         options.ensurePublishSettingsVisible();
         return false;
+    }
+
+    /**
+     * Answers a save refused because the author closed the page while it was open here.
+     * The save is lost, the work on the canvas is not: the toast offers to keep it as a
+     * copy (the copy belongs to this person, so it saves). The list has been read anew by
+     * the refusal itself (`toPageWriteError`) — its row knows the page is closed, and the
+     * builder turns read-only by it (`useBuilderPageLock`) rather than letting the next
+     * edit fail the same way. The publish panel is not opened: there is nothing in the
+     * form to correct.
+     *
+     * The copy is offered for the session the refusal came from alone. The toast outlives
+     * a move to another page, and the copy is taken off the canvas at the click: from
+     * another page it would copy that page, and the work the toast was about would not be
+     * in it.
+     *
+     * @param deniedIn - The session token taken at the start of the refused save.
+     */
+    function handleAccessDenied(deniedIn: number): void {
+        showActionToast({
+            message: t('bricks.publish.access.saveDenied'),
+            actionLabel: t('bricks.publish.access.saveAsCopy'),
+            variant: 'error',
+            onAction: () => {
+                if (!sessionToken.isCurrent(deniedIn)) {
+                    showToast(t('bricks.publish.access.saveAsCopyStale'), 'error');
+                    return;
+                }
+
+                handleSaveAsCopy().catch((error: unknown) => {
+                    console.error('[Builder] Failed to save the closed page as a copy:', error);
+                });
+            },
+        });
     }
 
     /**
@@ -248,7 +291,7 @@ export function useBuilderPageWrite(options: IBuilderPageWriteOptions): IUseBuil
             return;
         }
 
-        await switchToSavedPage(copy);
+        await switchToSavedPage(copy, schema);
 
         // The second asynchronous boundary: the move awaits `router.replace`, and
         // within that time the person may have been taken onto another page.

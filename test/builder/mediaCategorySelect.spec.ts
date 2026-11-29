@@ -84,7 +84,9 @@ describe('the category selector: the list of options', () => {
     it('starts with "No category" carrying an empty string', () => {
         const { select, categories } = createSelect();
 
-        categories.value = [{ id: 1, slug: 'promo', label: 'Акции', sortOrder: 1 }];
+        categories.value = [
+            { id: 1, slug: 'promo', label: 'Акции', description: '', sortOrder: 1 },
+        ];
 
         expect(select.categoryOptions.value).toEqual([
             { label: 'bricks.media.noCategory', value: '' },
@@ -96,8 +98,8 @@ describe('the category selector: the list of options', () => {
         const { select, categories } = createSelect();
 
         categories.value = [
-            { id: 1, slug: 'promo', label: 'Акции', sortOrder: 1 },
-            { id: 2, slug: 'news', label: 'Новости', sortOrder: 2 },
+            { id: 1, slug: 'promo', label: 'Акции', description: '', sortOrder: 1 },
+            { id: 2, slug: 'news', label: 'Новости', description: '', sortOrder: 2 },
         ];
 
         expect(select.categoryFacets.value).toEqual(['', 'promo', 'news']);
@@ -108,7 +110,9 @@ describe('the category selector: the list of options', () => {
 
         expect(select.categoryOptions.value).toHaveLength(1);
 
-        categories.value = [{ id: 1, slug: 'promo', label: 'Акции', sortOrder: 1 }];
+        categories.value = [
+            { id: 1, slug: 'promo', label: 'Акции', description: '', sortOrder: 1 },
+        ];
 
         expect(select.categoryOptions.value).toHaveLength(2);
     });
@@ -149,12 +153,14 @@ describe('the category selector: what travels up', () => {
         expect(changes).toEqual(['promo']);
     });
 
-    it('picking the current category again makes no request', () => {
+    // The select shows the store, which lags behind a move in flight: whether a pick
+    // is a repeat is decided by the queue of moves
+    it('picking the shown category again still travels up', () => {
         const { select, changes } = createSelect('promo');
 
         select.handleCategoryChange('promo');
 
-        expect(changes).toEqual([]);
+        expect(changes).toEqual(['promo']);
     });
 
     it('the kit may hand out a non-string, and it does not reach the server', () => {

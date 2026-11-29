@@ -75,6 +75,22 @@ export class BricksUnknownMediaCategoryError extends BricksStorageWriteRejectedE
 }
 
 /**
+ * A change of the access of a page that its rules do not allow: letting in an account
+ * that is not an active editor, naming an author who is neither an active editor nor an
+ * active admin, closing a page that has no author. Nothing of the change is applied — the refusal comes out of the
+ * transaction before its commit.
+ *
+ * The reason travels in the message: it goes into the 400 as a developer message, and the
+ * interface never offers the refused choice in the first place.
+ */
+export class BricksPageAccessRejectedError extends BricksStorageWriteRejectedError {
+    constructor(reason: string) {
+        super(reason);
+        this.name = 'BricksPageAccessRejectedError';
+    }
+}
+
+/**
  * An ADDRESS uniqueness conflict: a page at this address already exists.
  * Thrown from createPage/updatePage on a violation of the unique constraint — on a
  * race of two simultaneous requests included (the pre-check does not catch it).

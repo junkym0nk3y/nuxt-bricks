@@ -114,9 +114,10 @@ const { logout } = useAuthSession();
 const { profile, ensureProfile } = useAuthProfile();
 // The profile modal is opened by the menu in the corner of the header
 const profileModal = useAuthProfileModal();
-const { canChangePassword, canManageUsers, ensureRole } = useBuilderPermissions();
+const { canChangePassword, canManageUsers, ensureRole, viewer } = useBuilderPermissions();
 const { searchQuery, activeFilter, filterCounts, filteredPages, hasAnyPages } = usePublishDashboard(
-    computed(() => publishStore.publishedPages)
+    computed(() => publishStore.publishedPages),
+    viewer
 );
 const {
     duplicatingPageIds,
@@ -252,6 +253,24 @@ const lightboxItem = computed<TMediaLightboxItem | null>(
 // #endregion
 
 // #region Methods
+/**
+ * Picks a section of the rail; "Media" pressed inside its own section is the way back
+ * out of a folder (and out of a search) to the root of the library. The search goes
+ * past the folders, so a move kept under a query changed nothing on screen but the
+ * folder an upload lands in — hence the query is cleared with it.
+ *
+ * @param section - The picked section.
+ */
+function handleSelectSection(section: TPublishDashboardSection): void {
+    if (section === 'media' && activeSection.value === 'media') {
+        mediaSearchQuery.value = '';
+        media.openFolder(ALL_MEDIA_CATEGORIES_FILTER);
+        return;
+    }
+
+    selectSection(section);
+}
+
 /**
  * Opens the page creation modal (the header button and the CTA of the empty list).
  */
@@ -431,27 +450,6 @@ function handleMediaUploadRequest(): void {
     uploadControlsRef.value?.openFilePicker();
 }
 
-/**
- * Opens the selected file full screen (an action of the details panel).
- */
-function handleMediaPreviewSelected(): void {
-    const item = media.selectedItem.value;
-
-    if (!item) {
-        return;
-    }
-
-    media.openPreview(item);
-}
-
-/**
- * An empty result in the media library: the category and the search string are
- * dropped at once — their owners are different (the surface and the header).
- */
-function handleResetMediaFilters(): void {
-    media.categoryFilter.value = ALL_MEDIA_CATEGORIES_FILTER;
-    mediaSearchQuery.value = '';
-}
 // #endregion
 
 // #region Lifecycle
@@ -481,7 +479,7 @@ const pagesDataPromise = usePublishPagesData({
 // without SSR alone — where it goes out ONCE for both states: `ensureRole` takes the
 // role out of the profile already received rather than requesting it a second time
 await ensureProfile();
-await ensureRole(() => Promise.resolve(profile.value?.role ?? null));
+await ensureRole(() => Promise.resolve(profile.value));
 
 // The accounts are read AFTER the role: before `ensureRole` a build without SSR
 // takes the role for the narrowest one, and the request would go out on behalf of a
@@ -512,7 +510,7 @@ const [{ isLoadingPages, isRefreshingPages, refreshPages }] = await Promise.all(
             :is-users-section-visible="isUsersSectionVisible"
             :is-dark-mode="isDarkMode"
             @update:search-query="setSearchQuery"
-            @select-section="selectSection"
+            @select-section="handleSelectSection"
             @create-page="handleCreatePage"
             @create-user="handleCreateUser"
             @open-docs="handleOpenDocs"
@@ -599,13 +597,15 @@ const [{ isLoadingPages, isRefreshingPages, refreshPages }] = await Promise.all(
                     :max-document-size-mb="media.maxDocumentSizeMb"
                     :upload-optimization="media.uploadOptimization.value"
                     :configured-max-width="media.defaultOptimization.maxWidth"
-                    @update:category-filter="media.categoryFilter.value = $event"
+                    :is-trash-open="media.isTrashOpen.value"
+                    @update:category-filter="media.openFolder"
+                    @update:is-trash-open="media.setTrashOpen"
                     @update:upload-optimization="media.setOptimization"
                     @select="media.selectItem"
                     @preview="media.openPreview"
                     @upload="media.uploadFiles"
                     @request-upload="handleMediaUploadRequest"
-                    @reset-filters="handleResetMediaFilters"
+                    @reset-filters="mediaSearchQuery = ''"
                     @notify="showToast"
                 />
             </template>
@@ -617,8 +617,8 @@ const [{ isLoadingPages, isRefreshingPages, refreshPages }] = await Promise.all(
                     @close="media.closeDetails"
                     @update-meta="media.updateMeta"
                     @update-category="media.updateCategory"
-                    @remove="media.requestDelete"
-                    @preview="handleMediaPreviewSelected"
+                    @remove="media.trashSelected"
+                    @preview="media.previewSelected"
                     @notify="showToast"
                 />
             </template>
@@ -693,17 +693,6 @@ const [{ isLoadingPages, isRefreshingPages, refreshPages }] = await Promise.all(
         />
 
         <BricksConfirmModal
-            :is-open="media.isDeleteConfirmOpen.value"
-            :title="t('bricks.media.deleteImageTitle')"
-            :description="t('bricks.media.deleteImageDescription')"
-            :confirm-text="t('bricks.common.delete')"
-            confirm-variant="danger"
-            :is-loading="media.isDeleting.value"
-            @close="media.closeDeleteConfirm"
-            @confirm="media.confirmDelete"
-        />
-
-        <BricksConfirmModal
             :is-open="isRestoreConfirmationOpen"
             :title="t('bricks.publish.dashboard.details.versions.restoreConfirm.title')"
             :description="restoreConfirmationDescription"
@@ -743,6 +732,10 @@ const [{ isLoadingPages, isRefreshingPages, refreshPages }] = await Promise.all(
             :message="toast.message"
             :variant="toast.variant"
             :duration="toastDuration"
+            :auto-hide="toast.autoHide"
+            :action-label="toast.actionLabel"
+            @action="toast.onAction?.()"
+            @select="toast.onSelect?.()"
         />
     </div>
 </template>

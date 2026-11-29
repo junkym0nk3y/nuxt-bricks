@@ -169,6 +169,109 @@ describe('postgresStorageAdapter: конфликты и RETURNING-мутации
         ).resolves.toBeNull();
     });
 
+    it('updatePage с пишущим: страница без автора получает его, автор уходит из списка', async () => {
+        const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+        txQuery.mockResolvedValueOnce([{ authorId: null }]); // the page lock
+        txQuery.mockResolvedValueOnce([makeRow({ authorId: 7, editorIds: [3, 7] })]); // UPDATE
+        txQuery.mockResolvedValueOnce([]); // the entry of the author
+        // The list as it stands now: 9 is an entry the answer of the update did not see
+        txQuery.mockResolvedValueOnce([{ editorIds: [3, 9] }]);
+
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: TTransactionQuery) => Promise<unknown>) =>
+                fn(asTransactionQuery(txQuery))
+        );
+
+        const adapter = createPostgresStorageAdapter();
+        const result = await adapter.updatePage(1, { title: 'New' }, 7);
+
+        // The page is locked before the account: the order updatePageAccess takes them in
+        expect(txQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+
+        const [sql, values] = txQuery.mock.calls[1] as [string, unknown[]];
+        // An author already named stays: the writer only fills an empty slot, and only an
+        // account that may be named one at all
+        expect(sql).toContain('author_id = COALESCE(author_id, (');
+        expect(sql).toContain('u.is_active');
+        // The account is locked, so a change of it still being committed is waited for
+        expect(sql).toMatch(/text\[\]\)\s+FOR SHARE/);
+        expect(values).toContain(7);
+        expect(values).toContainEqual(['editor', 'admin']);
+        // The flag of an authorless page goes down with the naming, as in changeAuthor
+        expect(sql).toContain('access_restricted = access_restricted AND author_id IS NOT NULL');
+        // The entry leaves the list by a statement of its own, which reads afresh
+        expect(txQuery.mock.calls[2]).toEqual([
+            'DELETE FROM bricks_page_editors WHERE page_id = $1 AND user_id = $2',
+            [1, 7],
+        ]);
+        // The answer of the update was read before the DELETE, so the list is read again
+        expect(result?.editorIds).toEqual([3, 9]);
+    });
+
+    it('updatePage с пишущим и схемой: снимок версии идёт после блокировки страницы', async () => {
+        const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+        txQuery.mockResolvedValueOnce([{ authorId: null }]); // the page lock
+        txQuery.mockResolvedValueOnce([{ id: 100 }]); // snapshot
+        txQuery.mockResolvedValueOnce([makeRow({ authorId: 7, editorIds: [] })]); // UPDATE
+        txQuery.mockResolvedValueOnce([]); // prune
+        txQuery.mockResolvedValueOnce([]); // the entry of the author
+        txQuery.mockResolvedValueOnce([{ editorIds: [] }]);
+
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: TTransactionQuery) => Promise<unknown>) =>
+                fn(asTransactionQuery(txQuery))
+        );
+
+        const adapter = createPostgresStorageAdapter();
+        await adapter.updatePage(1, { schema: { components: [] } }, 7);
+
+        const statements = txQuery.mock.calls.map(([text]) => text.trim().split(/\s+/)[0]);
+        expect(statements).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'DELETE', 'SELECT']);
+        expect(txQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+        expect(txQuery.mock.calls[1][0]).toContain('INSERT INTO bricks_page_versions');
+    });
+
+    it('updatePage с пишущим: у страницы с автором запись та же, что без пишущего', async () => {
+        const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: TTransactionQuery) => Promise<unknown>) =>
+                fn(asTransactionQuery(txQuery))
+        );
+
+        const adapter = createPostgresStorageAdapter();
+
+        txQuery.mockResolvedValueOnce([{ authorId: 4 }]);
+        txQuery.mockResolvedValueOnce([makeRow({ authorId: 4, editorIds: [7] })]);
+
+        const kept = await adapter.updatePage(1, { title: 'New' }, 7);
+
+        // No naming, no locked account and no settling of the list
+        expect(txQuery).toHaveBeenCalledTimes(2);
+        expect(txQuery.mock.calls[1][0]).not.toContain('COALESCE(author_id');
+        expect(kept?.editorIds).toEqual([7]);
+
+        txQuery.mockReset();
+        txQuery.mockResolvedValueOnce([]);
+
+        await expect(adapter.updatePage(1, { title: 'New' }, 7)).resolves.toBeNull();
+
+        txQuery.mockReset();
+        txQuery.mockResolvedValueOnce([{ authorId: null }]);
+        txQuery.mockResolvedValueOnce([]);
+
+        // The page is there (locked), so no row means the revision did not match
+        await expect(
+            adapter.updatePage(1, { title: 'New', expectedRevision: 1 }, 7)
+        ).rejects.toBeInstanceOf(BricksRevisionConflictError);
+
+        queryMock.mockResolvedValueOnce([makeRow()]);
+        await adapter.updatePage(1, { title: 'New' });
+
+        const [plainSql] = queryMock.mock.calls[0] as [string];
+        expect(plainSql).not.toContain('COALESCE(author_id');
+    });
+
     it('updatePage: thumbnail-only PATCH не инкрементит revision', async () => {
         queryMock.mockResolvedValueOnce([makeRow()]);
 
@@ -181,7 +284,8 @@ describe('postgresStorageAdapter: конфликты и RETURNING-мутации
 
     it('updatePage со schema: конфликт внутри транзакции откатывает снапшот (throw)', async () => {
         const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
-        txQuery.mockResolvedValueOnce([{ id: 100 }]); // снапшот прошёл — страница есть
+        txQuery.mockResolvedValueOnce([{ authorId: 4 }]); // the page lock: the page is there
+        txQuery.mockResolvedValueOnce([{ id: 100 }]); // snapshot
         txQuery.mockResolvedValueOnce([]); // UPDATE не сматчил precondition
 
         withTransactionMock.mockImplementation(
@@ -196,11 +300,12 @@ describe('postgresStorageAdapter: конфликты и RETURNING-мутации
         ).rejects.toBeInstanceOf(BricksRevisionConflictError);
 
         // prune после несматченного UPDATE не выполняется
-        expect(txQuery).toHaveBeenCalledTimes(2);
+        expect(txQuery).toHaveBeenCalledTimes(3);
     });
 
     it('updatePage со schema: снапшот уносит в версию thumbnail_url страницы', async () => {
         const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+        txQuery.mockResolvedValueOnce([{ authorId: 4 }]); // the page lock
         txQuery.mockResolvedValueOnce([{ id: 100 }]); // снапшот
         txQuery.mockResolvedValueOnce([makeRow()]); // UPDATE
         txQuery.mockResolvedValueOnce([]); // prune
@@ -215,9 +320,49 @@ describe('postgresStorageAdapter: конфликты и RETURNING-мутации
 
         // Кадр страницы на момент снапшота — это кадр сохраняемого состояния:
         // снимок канваса приезжает отдельным PATCH'ем уже после сохранения
-        const [snapshotSql] = txQuery.mock.calls[0] as [string];
+        const [snapshotSql] = txQuery.mock.calls[1] as [string];
         expect(snapshotSql).toContain('thumbnail_url');
         expect(snapshotSql).toContain('INSERT INTO bricks_page_versions');
+        // Stamped when it is taken, not when its transaction began: the trim keeps the
+        // newest by this column, and saves of one page line up on the page lock
+        expect(snapshotSql).toContain('clock_timestamp()');
+        // The page is locked before the snapshot with no writer as well: two saves that
+        // snapshot first both copied the same state, and the one between them was lost
+        expect(txQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+    });
+
+    it('updatePage со schema: нет страницы под блокировкой → null без снимка', async () => {
+        const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+        txQuery.mockResolvedValueOnce([]); // the page lock found nothing
+
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: TTransactionQuery) => Promise<unknown>) =>
+                fn(asTransactionQuery(txQuery))
+        );
+
+        const adapter = createPostgresStorageAdapter();
+
+        await expect(adapter.updatePage(9, { schema: { components: [] } })).resolves.toBeNull();
+        expect(txQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('updatePage со schema и адресом: нарушение ключа версий конфликтом адреса НЕ считается', async () => {
+        const violation = makeUniqueViolation('bricks_page_versions_pkey');
+        const txQuery = vi.fn<(text: string, params?: unknown[]) => Promise<unknown[]>>();
+        txQuery.mockResolvedValueOnce([{ authorId: 4 }]); // the page lock
+        txQuery.mockRejectedValueOnce(violation); // the snapshot
+
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: TTransactionQuery) => Promise<unknown>) =>
+                fn(asTransactionQuery(txQuery))
+        );
+
+        const adapter = createPostgresStorageAdapter();
+
+        // A sequence left behind by a restored dump, with the address free
+        await expect(
+            adapter.updatePage(1, { schema: { components: [] }, pagename: 'landing' })
+        ).rejects.toBe(violation);
     });
 
     it('updatePage: занятый адрес → BricksPageAddressConflictError по любому полю пары', async () => {
@@ -263,13 +408,12 @@ describe('postgresStorageAdapter: конфликты и RETURNING-мутации
         expect(prefixedParams).toEqual(['post', 'blog']);
     });
 
-    it('deletePage/deleteMedia: DELETE ... RETURNING вместо SELECT-then-DELETE', async () => {
-        queryMock.mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce([]);
+    it('deletePage: DELETE ... RETURNING вместо SELECT-then-DELETE', async () => {
+        queryMock.mockResolvedValueOnce([{ id: 1 }]);
 
         const adapter = createPostgresStorageAdapter();
 
         await expect(adapter.deletePage(1)).resolves.toBe(true);
-        await expect(adapter.deleteMedia(9)).resolves.toBe(false);
         expect(queryMock.mock.calls[0][0]).toContain('RETURNING id');
         expect(queryOneMock).not.toHaveBeenCalled();
     });

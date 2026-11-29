@@ -66,16 +66,28 @@ export function useBuilderDraftPersistence(options: IBuilderDraftPersistenceOpti
      * Saves the draft into localStorage when there are unsaved changes.
      */
     function persistDraftNow(): void {
+        // Without the editing right the autosave does not touch the draft at all
+        // — neither the write nor the removal (why — in
+        // IBuilderDraftPersistenceOptions)
+        if (!canEdit.value) {
+            return;
+        }
+
+        writeDraftNow();
+    }
+
+    /**
+     * Writes the state of the session into its draft, or removes the draft that matches
+     * the saved version — the autosave past its check of the editing right.
+     */
+    function writeDraftNow(): void {
         if (typeof window === 'undefined') {
             return;
         }
 
-        // Without the editing right the autosave does not touch the draft at all
-        // — neither the write nor the removal (why — in
-        // IBuilderDraftPersistenceOptions). The same for an unknown owner of the
-        // drafts: writing under a shared key would hand the record to the next
-        // person to open the builder in this browser
-        if (!canEdit.value || draftPrincipal === null) {
+        // An unknown owner of the drafts: writing under a shared key would hand the
+        // record to the next person to open the builder in this browser
+        if (draftPrincipal === null) {
             return;
         }
 
@@ -173,6 +185,24 @@ export function useBuilderDraftPersistence(options: IBuilderDraftPersistenceOpti
         clearPersistTimer();
         persistDraftNow();
     }
+
+    // The editing right lost in the middle of a session (the page closed by its author)
+    // takes the last word of the autosave first. The edits made while the right stood are
+    // this person's own, and with the debounce still running they lived on the canvas
+    // alone: every later write is refused by the missing right, and a move to another page
+    // took them away. Synchronously — the next write would already find the right gone
+    watch(
+        canEdit,
+        (isEditable, wasEditable) => {
+            if (!wasEditable || isEditable) {
+                return;
+            }
+
+            clearPersistTimer();
+            writeDraftNow();
+        },
+        { flush: 'sync' }
+    );
 
     // The probe runs on the readiness of the session rather than on the first edit:
     // a banned storage would otherwise be discovered only about 800 ms after the

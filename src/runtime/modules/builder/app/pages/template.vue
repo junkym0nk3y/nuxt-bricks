@@ -92,7 +92,7 @@ const { profile, ensureProfile } = useAuthProfile();
 const profileModal = useAuthProfileModal();
 
 await ensureProfile();
-await ensureRole(() => Promise.resolve(profile.value?.role ?? null));
+await ensureRole(() => Promise.resolve(profile.value));
 
 const { toastDuration } = useBuilderToast();
 const sessionToken = useBuilderSessionToken();

@@ -6,10 +6,12 @@ import type {
     IMediaItem,
     IMediaUpdateCategoryRequest,
     IMediaUpdateMetaRequest,
+    TMediaCategoryFilesMode,
 } from '../../../common/types/media';
 import type { IApiFetcher } from '../../../common/types/composables';
 import { useApiClient } from '../../../common/composables/useApiClient';
 import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
+import { toStoreInstanceKey } from '../../../common/utils/storeInstanceKey';
 import { isMediaListResponse, toMediaRequestError } from '../utils/requestErrors';
 import { normalizeMediaItem } from '../utils/normalizeMediaItem';
 import { requestMediaStorageImport } from '../utils/storageImport';
@@ -23,10 +25,9 @@ import { ALL_MEDIA_CATEGORIES_FILTER } from '../../../common/constants/mediaCate
 /**
  * The storage walk in flight — one per instance of the store.
  *
- * Held outside the state: this is a Promise, and the state of a store is serialized. The
- * key is the store itself rather than the module: one shared Promise would mix up the
- * SSR requests of different users, handing one the contents of a library fetched for
- * another.
+ * Held outside the state: a Promise, and the state of a store is serialized. Keyed by the
+ * store (`toStoreInstanceKey`), not the module: one shared Promise would mix up the SSR
+ * requests of different users, handing one the contents of a library fetched for another.
  */
 const pendingStorageImports = new WeakMap<object, Promise<IMediaStorageImportResult>>();
 // #endregion
@@ -37,23 +38,20 @@ export const useMediaStore = defineStore('bricksMedia', {
         // A counter rather than a flag: with two parallel uploads the `finally` of the
         // first would take the indicator down while the second was still running
         uploadingCount: 0,
-        // The number of the list request that started last — by it both the answers that
-        // arrived out of the order they left in and the answer a local write overtook are
-        // cut off (see `loadItems`)
+        // The number of the list request that started last: answers that came out of order
+        // or were overtaken by a local write are cut off by it (see `loadItems`)
         itemsRequestId: 0,
-        // Whether the whole contents of the media library have been seen.
-        // `items.length > 0` does not mean that: an uploaded file is put into the list
-        // locally, before any GET at all — and the list then holds one familiar name
-        // instead of the whole library. Knowing the difference matters where the absence
-        // of a URL from the list is read as "the media library holds no such image" (the
-        // comparison during a schema import). A refusal does not clear the flag: the last
-        // successful answer stays a trustworthy snapshot even if the next request never
-        // got through.
+        // A list read is in flight: a local write that displaces it starts it anew
+        isLoadingItems: false,
+        // Whether the whole contents of the media library have been seen. `items.length > 0`
+        // does not mean that: an upload puts its file into the list before any GET. It matters
+        // where a URL missing from the list reads as "the library holds no such image" (the
+        // comparison of a schema import). A refusal does not clear the flag: the last
+        // successful answer stays a trustworthy snapshot even if the next request failed.
         hasLoadedItemsSnapshot: false,
-        // Whether pulling the contents of the bucket into the library has been tried
-        // already. The import makes sense exactly once per session: it is idempotent, but
-        // it walks the whole managed prefix of the storage, and repeating that walk on
-        // every opening of an empty gallery is pointless.
+        // Whether pulling the bucket into the library has been tried already. Once per
+        // session: the import is idempotent, but it walks the whole managed prefix of the
+        // storage, and repeating that on every opening of an empty gallery is pointless.
         hasAttemptedStorageImport: false,
     }),
 
@@ -69,9 +67,17 @@ export const useMediaStore = defineStore('bricksMedia', {
          * Invalidates a list request already in flight: its answer knows nothing of the
          * local write, so it would bring a deleted file back into the gallery, lose one
          * just uploaded and roll an edit of the metadata back.
+         *
+         * The displaced read is started anew, as with the folders and the trash, or its news
+         * is lost; started after the write's answer, the new read already holds that write.
          */
         invalidatePendingItemsLoad(): void {
+            const hadPendingRead = this.isLoadingItems;
             this.itemsRequestId += 1;
+
+            if (hadPendingRead) {
+                this.reloadItemsDetached();
+            }
         },
 
         /**
@@ -85,8 +91,14 @@ export const useMediaStore = defineStore('bricksMedia', {
         async loadItems(): Promise<void> {
             const { apiFetcher } = useApiClient();
             const requestId = ++this.itemsRequestId;
+            this.isLoadingItems = true;
 
             try {
+                // Until the bucket import ends the list lacks files it is still registering
+                const pendingImport = pendingStorageImports.get(toStoreInstanceKey(this));
+                if (pendingImport) {
+                    await pendingImport;
+                }
                 const response = await apiFetcher<unknown>('/api/bricks/media/');
 
                 if (!isMediaListResponse(response)) {
@@ -106,14 +118,12 @@ export const useMediaStore = defineStore('bricksMedia', {
                 }
 
                 this.items = items.map(normalizeMediaItem);
-                // Only here: the answer was accepted, so the list equals the contents of
-                // the library as of that answer. A displaced request leaves above — its
-                // list is out of date, and declaring a snapshot by it is not allowed
+                // Only here: an accepted answer equals the library as of that answer, while a
+                // displaced request leaves above, and its out-of-date list declares nothing
                 this.hasLoadedItemsSnapshot = true;
             } catch (error: unknown) {
-                // The refusal of a displaced request is not reported to the caller: a
-                // toast about a stale attempt would cover the result of a fresher one that
-                // has already shown the list
+                // A displaced request keeps its refusal from the caller: a toast about a stale
+                // attempt would cover a fresher one that has already shown the list
                 if (requestId !== this.itemsRequestId) {
                     return;
                 }
@@ -121,6 +131,11 @@ export const useMediaStore = defineStore('bricksMedia', {
                 console.error('[Media Store] Failed to load items from backend:', error);
 
                 throw toMediaRequestError(error, 'GET', t, t('bricks.media.loadFailed'));
+            } finally {
+                // A displaced read leaves the flag to the one that displaced it
+                if (requestId === this.itemsRequestId) {
+                    this.isLoadingItems = false;
+                }
             }
         },
 
@@ -130,13 +145,12 @@ export const useMediaStore = defineStore('bricksMedia', {
          *
          * The walk over the storage happens no more than once per session — but only if
          * the attempt did take place. A temporary refusal (a broken connection, a 5xx)
-         * does not raise the flag: otherwise a single failure would leave an
-         * administrator with an empty gallery until the page was reloaded. A refusal by
-         * rights is final.
+         * does not raise the flag: otherwise a single failure would leave an editor
+         * with an empty gallery until the page was reloaded. A refusal by rights is
+         * final.
          *
-         * The fetcher is a required parameter: the only caller gets here after an await, and
-         * on the server `useApiClient()` throws by then — no Nuxt context is left. An empty
-         * library is the first run of an integrator, that is, the very case that hit it.
+         * The fetcher is a required parameter: the only caller gets here after an await, and on
+         * the server `useApiClient()` throws by then — on an integrator's first, empty run.
          *
          * @param apiFetcher - Fetcher of the caller, taken while the context was there.
          * @returns The contents of the library after the import; empty — there was
@@ -147,7 +161,7 @@ export const useMediaStore = defineStore('bricksMedia', {
             // answer instead of getting an empty list: otherwise it would declare itself
             // the last request, show an empty gallery — and the result of an import that
             // had already succeeded would be thrown away as stale
-            const pending = pendingStorageImports.get(this);
+            const pending = pendingStorageImports.get(toStoreInstanceKey(this));
 
             if (pending) {
                 return (await pending).items;
@@ -160,7 +174,7 @@ export const useMediaStore = defineStore('bricksMedia', {
             this.hasAttemptedStorageImport = true;
 
             const request = requestMediaStorageImport(apiFetcher);
-            pendingStorageImports.set(this, request);
+            pendingStorageImports.set(toStoreInstanceKey(this), request);
 
             try {
                 const result = await request;
@@ -171,7 +185,7 @@ export const useMediaStore = defineStore('bricksMedia', {
 
                 return result.items;
             } finally {
-                pendingStorageImports.delete(this);
+                pendingStorageImports.delete(toStoreInstanceKey(this));
             }
         },
 
@@ -182,9 +196,8 @@ export const useMediaStore = defineStore('bricksMedia', {
          * otherwise the rejection would go into a promise nobody handles.
          */
         reloadItemsDetached(): void {
-            // No `void` in front of it — oxlint's `no-void` rule
             this.loadItems().catch((error: unknown) => {
-                console.warn('[Media Store] Items reload after write timeout failed:', error);
+                console.warn('[Media Store] Items reload failed:', error);
             });
         },
 
@@ -209,22 +222,6 @@ export const useMediaStore = defineStore('bricksMedia', {
         },
 
         /**
-         * Coerces a refusal of a write into what is shown to the user. Rereading the
-         * list was taken out of here: for the operations over an item it is
-         * `finishItemOperation` that lets it go. An upload stays the exception and checks
-         * itself: its id is unknown until the answer, so there is not even an item yet to
-         * wait for silence over.
-         *
-         * @param error - The original error of the request.
-         * @param method - HTTP method of the request.
-         * @param fallbackMessage - Localized message for an error that says nothing.
-         * @returns The error to show to the user.
-         */
-        toWriteError(error: unknown, method: string, fallbackMessage: string): Error {
-            return toMediaRequestError(error, method, t, fallbackMessage);
-        },
-
-        /**
          * Applies to a list item the fields the finished operation owns. The item is
          * looked up by `id` anew: an index taken before the request could have shifted (a
          * neighbor was deleted, the list was reloaded), and a splice by it would replace
@@ -232,18 +229,21 @@ export const useMediaStore = defineStore('bricksMedia', {
          * either — the answers of two parallel PATCHes carry one fresh field each, and
          * the later one would roll the edit of the earlier one back.
          *
+         * A successful answer for an item gone from the list rereads it: a folder deleted
+         * with its files took out a file the server had moved elsewhere first.
+         *
          * @param id - Id of the media item.
          * @param patch - The fields of the operation, out of the server's answer.
          */
         applyItemPatch(id: number, patch: Partial<IMediaItem>): void {
-            this.invalidatePendingItemsLoad();
-
             const targetIndex = this.items.findIndex((item) => item.id === id);
 
             if (targetIndex === -1) {
+                this.reloadItemsDetached();
                 return;
             }
 
+            this.invalidatePendingItemsLoad();
             this.items.splice(targetIndex, 1, { ...this.items[targetIndex], ...patch });
         },
 
@@ -296,40 +296,39 @@ export const useMediaStore = defineStore('bricksMedia', {
                 const response = await apiFetcher<IMediaItem>('/api/bricks/media/upload', {
                     method: 'POST',
                     body: formData,
-                    // The sending of a file: the server takes videos of up to 100 MB,
-                    // and the common write ceiling would break a slow connection in
-                    // the middle of a perfectly good upload
+                    // Videos run to 100 MB by default, and the common write ceiling would break
+                    // a slow connection in the middle of a perfectly good upload
                     timeout: BRICKS_MEDIA_UPLOAD_TIMEOUT_MS,
                 });
 
                 const mediaItem = normalizeMediaItem(response);
 
                 this.invalidatePendingItemsLoad();
-                this.items.unshift(mediaItem);
+                // A read served after the insert may have the file, and its copy is no older
+                if (!this.items.some((item) => item.id === mediaItem.id)) {
+                    this.items.unshift(mediaItem);
+                }
 
                 return mediaItem;
             } catch (error: unknown) {
                 console.error('[Media Store] Upload failed:', error);
 
-                // An upload is checked at once rather than through `endItemOperation`:
-                // there is no waiting for silence over the item — on a refusal the id of
-                // the record never became known. And only an unknown outcome is worth
-                // checking: a definite refusal means the library holds no such file
+                // No id to wait over in `endItemOperation`: a timeout rereads at once. Any other
+                // refusal reads as no file; a record the server wrote anyway shows on next read
                 if (isRequestTimeoutError(error)) {
                     this.reloadItemsDetached();
                 }
 
-                throw this.toWriteError(error, 'POST', t('bricks.media.uploadFailed'));
+                throw toMediaRequestError(error, 'POST', t, t('bricks.media.uploadFailed'));
             } finally {
                 this.uploadingCount -= 1;
             }
         },
 
         /**
-         * Deletes a media file in a single request: the server deletes the file of the
-         * storage and the metadata of the database (DELETE /api/bricks/media/:id,
-         * file-first). The error is passed on to the caller — the item stays in the list
-         * and the operation is safe to repeat.
+         * Moves a media file to the trash (DELETE /api/bricks/media/:id): its record and
+         * its object stay on the server, the file leaves the list. The error is passed on
+         * to the caller — the item stays in the list and the operation is safe to repeat.
          *
          * @param id - Id of the media file being deleted.
          */
@@ -346,7 +345,7 @@ export const useMediaStore = defineStore('bricksMedia', {
                 console.error('[Media Store] Failed to delete item:', error);
                 this.finishItemOperation(id, true);
 
-                throw this.toWriteError(error, 'DELETE', t('bricks.media.deleteFailed'));
+                throw toMediaRequestError(error, 'DELETE', t, t('bricks.media.deleteFailed'));
             }
 
             this.invalidatePendingItemsLoad();
@@ -382,18 +381,18 @@ export const useMediaStore = defineStore('bricksMedia', {
             try {
                 response = await apiFetcher<IMediaItem>(
                     `/api/bricks/media/${encodeURIComponent(id)}/`,
-                    {
-                        method: 'PATCH',
-                        body: {
-                            category,
-                        } satisfies IMediaUpdateCategoryRequest,
-                    }
+                    { method: 'PATCH', body: { category } satisfies IMediaUpdateCategoryRequest }
                 );
             } catch (error: unknown) {
                 console.error('[Media Store] Failed to update category:', error);
                 this.finishItemOperation(id, true);
 
-                throw this.toWriteError(error, 'PATCH', t('bricks.media.updateCategoryFailed'));
+                throw toMediaRequestError(
+                    error,
+                    'PATCH',
+                    t,
+                    t('bricks.media.updateCategoryFailed')
+                );
             }
 
             // A refusal is always reported to the caller, but only an answer that
@@ -439,16 +438,13 @@ export const useMediaStore = defineStore('bricksMedia', {
             try {
                 response = await apiFetcher<IMediaItem>(
                     `/api/bricks/media/${encodeURIComponent(id)}/`,
-                    {
-                        method: 'PATCH',
-                        body: meta,
-                    }
+                    { method: 'PATCH', body: meta }
                 );
             } catch (error: unknown) {
                 console.error('[Media Store] Failed to update meta:', error);
                 this.finishItemOperation(id, true);
 
-                throw this.toWriteError(error, 'PATCH', t('bricks.media.updateMetaFailed'));
+                throw toMediaRequestError(error, 'PATCH', t, t('bricks.media.updateMetaFailed'));
             }
 
             const updatedItem = normalizeMediaItem(response);
@@ -475,8 +471,8 @@ export const useMediaStore = defineStore('bricksMedia', {
         },
 
         /**
-         * Mirrors the server taking a category off its files after that category was
-         * deleted.
+         * Mirrors what the server did to the files of a deleted category: took the
+         * category off them (`root`) or moved them to the trash (`trash`).
          *
          * Lives here rather than in the category store: the list of files belongs to this
          * store, and editing it from the outside would go around the invalidation of the
@@ -484,17 +480,21 @@ export const useMediaStore = defineStore('bricksMedia', {
          * dropping out of every filter until a reload.
          *
          * @param slug - The deleted category.
+         * @param files - What became of its files.
          */
-        clearCategoryLocally(slug: string): void {
+        clearCategoryLocally(slug: string, files: TMediaCategoryFilesMode): void {
             this.invalidatePendingItemsLoad();
             // In-flight assignments of THIS category are invalidated: their answer
             // carries a slug that is gone and would bring the deleted category back
             // into the item — exactly what this taking-off guards against. Assignments
             // of other categories do not contradict the deletion and stay in force
             useMediaWriteOrderStore().invalidateCategory(slug);
-            this.items = this.items.map((item) =>
-                item.category === slug ? { ...item, category: null } : item
-            );
+            this.items =
+                files === 'trash'
+                    ? this.items.filter((item) => item.category !== slug)
+                    : this.items.map((item) =>
+                          item.category === slug ? { ...item, category: null } : item
+                      );
         },
     },
 });

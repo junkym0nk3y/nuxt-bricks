@@ -7,8 +7,13 @@ import type {
     TPublishedPageSummary,
     TPublishFormState,
 } from '../../../common/types/bricks-api';
+import type {
+    IPageAccess,
+    IPageAccessUpdatePayload,
+    IPageAccessUser,
+} from '../../../common/types/pageAccess';
 import { useApiClient } from '../../../common/composables/useApiClient';
-import { toSnakeCaseShallow } from '../../../common/utils/case-transform';
+import { toCamelCase, toSnakeCaseShallow } from '../../../common/utils/case-transform';
 import {
     normalizePublishedPage,
     normalizePublishedPageSummary,
@@ -209,5 +214,67 @@ export async function fetchPageRequest(id: string | number): Promise<IPublishedP
         return normalizePublishedPage(response, resolveDefaultBackgroundColor());
     } catch (error: unknown) {
         throw toRequestError('GET', `/api/bricks/${id}`, error);
+    }
+}
+
+/**
+ * Loads the access of a page: its author, whether it is closed and the listed editors.
+ *
+ * @param id - Page identifier.
+ * @returns The access of the page.
+ * @throws A request error brought to shape by `toRequestError`.
+ */
+export async function fetchPageAccessRequest(id: string | number): Promise<IPageAccess> {
+    const { apiFetcher } = useApiClient();
+
+    try {
+        return toCamelCase<IPageAccess>(await apiFetcher<unknown>(`/api/bricks/${id}/access/`));
+    } catch (error: unknown) {
+        throw toRequestError('GET', `/api/bricks/${id}/access`, error);
+    }
+}
+
+/**
+ * Changes the access of a page: the editors, the closing, the author.
+ *
+ * @param id - Page identifier.
+ * @param payload - The change; the fields present are applied together.
+ * @returns The access of the page after the change.
+ * @throws A request error brought to shape by `toRequestError`.
+ */
+export async function updatePageAccessRequest(
+    id: string | number,
+    payload: IPageAccessUpdatePayload
+): Promise<IPageAccess> {
+    const { apiFetcher } = useApiClient();
+
+    try {
+        const response = await apiFetcher<unknown>(`/api/bricks/${id}/access/`, {
+            method: 'PATCH',
+            body: payload,
+        });
+
+        return toCamelCase<IPageAccess>(response);
+    } catch (error: unknown) {
+        throw toRequestError('PATCH', `/api/bricks/${id}/access`, error);
+    }
+}
+
+/**
+ * Loads the accounts that may be let into a page or named its author: the active
+ * editors.
+ *
+ * @returns The candidates.
+ * @throws A request error brought to shape by `toRequestError`.
+ */
+export async function fetchPageAccessCandidatesRequest(): Promise<IPageAccessUser[]> {
+    const { apiFetcher } = useApiClient();
+
+    try {
+        const response = await apiFetcher<{ users?: unknown }>('/api/bricks/access/candidates/');
+
+        return Array.isArray(response.users) ? toCamelCase<IPageAccessUser[]>(response.users) : [];
+    } catch (error: unknown) {
+        throw toRequestError('GET', '/api/bricks/access/candidates', error);
     }
 }

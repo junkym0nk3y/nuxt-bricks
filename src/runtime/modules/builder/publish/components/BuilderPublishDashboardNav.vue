@@ -1,4 +1,17 @@
 <script setup lang="ts">
+/**
+ * @description The rail of the dashboard: the sections on top, the documentation, the
+ * theme and the language at the bottom.
+ *
+ * The sections scroll on their own while the bottom group stays put, so a short window
+ * keeps the documentation, the theme and the language in reach.
+ *
+ * The folders of the media library are not listed under "Media": a library with a few
+ * dozen folders turned the rail into a second folder browser that pushed the bottom
+ * group off the screen. The folders are reached through the grid and the breadcrumbs of
+ * the section, and "Media" itself leads back to the root.
+ */
+
 // #region Imports
 // Types
 import type {
@@ -164,8 +177,11 @@ function handleToggleLocale(): void {
 }
 
 .sections {
+    overflow-y: auto;
     display: flex;
+    flex: 1;
     flex-direction: column;
+    min-height: 0;
     gap: 0.4rem;
 }
 

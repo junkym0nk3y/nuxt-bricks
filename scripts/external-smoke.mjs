@@ -11,7 +11,8 @@
  * NUXT_BRICKS_BACKEND_URL/TOKEN → the lifecycle against the fake external backend (an
  * in-process node http server): readiness (the adapter path), page CRUD plus publish,
  * the public lookup, a multipart upload (sharp inside the consumer) → external receives
- * ONLY the JSON metadata with a Bearer, then a media delete. Separate boots check that
+ * ONLY the JSON metadata with a Bearer, then the trash: a folder deleted with its file,
+ * the restore, the delete into the trash and the purge. Separate boots check that
  * NUXT_BRICKS_BACKEND_MODE does NOT switch the mode (the mode is the build-time
  * registration of the plugin, not runtimeConfig) and that the runtime env
  * NUXT_BRICKS_AUTH_MODE=database in an external build answers 503 (the runtime defense

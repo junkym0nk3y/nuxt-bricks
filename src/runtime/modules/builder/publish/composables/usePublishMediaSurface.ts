@@ -14,7 +14,6 @@ import type {
 import { ALL_MEDIA_CATEGORIES_FILTER } from '../../../common/constants/mediaCategories';
 import { DEFAULT_MEDIA_OPTIMIZATION } from '../../../common/constants/mediaOptimization';
 import { getBricksErrorMessage } from '../../../common/utils/main';
-import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
 
 // Vue
 import { computed, ref } from 'vue';
@@ -25,6 +24,9 @@ import { useMediaStore } from '../../media/stores/media';
 
 // Composables
 import { useBuilderPermissions } from '../../core/composables/useBuilderPermissions';
+import { useBuilderToast } from '../../core/composables/useBuilderToast';
+import { useMediaItemMove } from '../../media/composables/useMediaItemMove';
+import { useMediaItemTrash } from '../../media/composables/useMediaItemTrash';
 import { useMediaUpload } from '../../media/composables/useMediaUpload';
 // #endregion
 
@@ -33,18 +35,18 @@ import { useMediaUpload } from '../../media/composables/useMediaUpload';
  * the edits made to it.
  *
  * Lives in the dashboard host rather than in the section itself because the state
- * of the media library is torn between three places in the markup. The upload
+ * of the media library is torn between four places in the markup. The upload
  * button with the parameters popover stands in the header of the dashboard (where
- * "Create a page" stands for the pages), the body of the section draws the category
- * track and the grid, and the properties of the selected file travel into the
- * details panel — the same slot of the shell the page panel uses. A section keeping
- * this to itself would be able to hand the header neither the progress nor the
- * optimization parameters.
+ * "Create a page" stands for the pages), the folder list in its rail, the body of the
+ * section draws the crumbs and the open folder, and the properties of the selected
+ * file travel into the details panel — the same slot of the shell the page panel uses.
+ * A section keeping this to itself would be able to hand the header neither the
+ * progress nor the optimization parameters, and the rail no open folder.
  *
- * There is deliberately no store for it: the optimization parameters and the
- * selected category belong to the session of working with the media library rather
- * than to the library itself — leaving the section is obliged to return them to the
- * defaults of the config (`resetSurface`).
+ * There is deliberately no store for it: the optimization parameters and the open
+ * folder belong to the session of working with the media library rather than to the
+ * library itself — leaving the section is obliged to return them to the defaults of
+ * the config (`resetSurface`).
  *
  * @param options - Showing the toasts about refusals.
  * @returns The state of the media library and the actions on a file.
@@ -55,13 +57,29 @@ export function usePublishMediaSurface(
     // #region Data
     const { t } = useI18n();
     const mediaStore = useMediaStore();
-    const { canEdit, canDelete } = useBuilderPermissions();
+    const { canEdit } = useBuilderPermissions();
+    const { showActionToast } = useBuilderToast();
+    const { moveItemToFolder } = useMediaItemMove({
+        onError: (message: string) => options.onNotify(message, 'error'),
+    });
+    const { moveToTrash } = useMediaItemTrash({
+        onError: (message: string) => options.onNotify(message, 'error'),
+        onRestored: (message: string) => options.onNotify(message, 'success'),
+        onTrashed: (offer) =>
+            showActionToast({
+                message: offer.message,
+                actionLabel: offer.actionLabel,
+                variant: 'success',
+                duration: offer.duration,
+                onAction: offer.undo,
+            }),
+    });
 
     const categoryFilter = ref<string>(ALL_MEDIA_CATEGORIES_FILTER);
     const selectedItemId = ref<number | null>(null);
     const previewItem = ref<IMediaItem | null>(null);
-    const isDeleteConfirmOpen = ref(false);
-    const isDeleting = ref(false);
+    /** The trash is open in place of the library; see `setTrashOpen` */
+    const isTrashOpen = ref(false);
 
     /**
      * The upload parameters. Initialized with the shared defaults and covered with
@@ -113,9 +131,8 @@ export function usePublishMediaSurface(
 
     // #region Methods
     /**
-     * The category of the files being uploaded — the active category of the track.
-     * Under the "All" filter a file is saved with no category and is visible only
-     * there.
+     * The category of the files being uploaded — the open folder. At the root a file
+     * is saved with no category and lies at the root.
      *
      * @returns The slug of the category, or null.
      */
@@ -213,10 +230,45 @@ export function usePublishMediaSurface(
     }
 
     /**
+     * Opens the selected file full screen.
+     */
+    function previewSelected(): void {
+        if (selectedItem.value) {
+            previewItem.value = selectedItem.value;
+        }
+    }
+
+    /**
      * Closes the full-screen view.
      */
     function closePreview(): void {
         previewItem.value = null;
+    }
+
+    /**
+     * Opens a folder of the library: the cards and the crumbs of the section and the
+     * folder list of the rail all lead here. It leads out of the trash as well — the rail
+     * item of the section is the way back from either.
+     *
+     * @param folder - A slug, or the root value.
+     */
+    function openFolder(folder: string): void {
+        categoryFilter.value = folder;
+        isTrashOpen.value = false;
+    }
+
+    /**
+     * Opens or closes the trash. Opening it closes the details panel: the panel edits a
+     * file of the library, and none of the trash rows is one.
+     *
+     * @param value - Whether the trash is open.
+     */
+    function setTrashOpen(value: boolean): void {
+        isTrashOpen.value = value;
+
+        if (value) {
+            selectedItemId.value = null;
+        }
     }
 
     /**
@@ -243,91 +295,49 @@ export function usePublishMediaSurface(
     }
 
     /**
-     * Changes the category of the selected file; `null` drops the category.
+     * Moves the selected file into another folder; `null` takes it to the root. Goes
+     * through the same queue as a drag of the file: sent next to a drag still in flight,
+     * the PATCH of the select could land first and be overwritten by the older drag.
      *
      * @param category - The new category, or null.
      */
     async function updateCategory(category: string | null): Promise<void> {
         const item = selectedItem.value;
 
-        if (!item || !canEdit.value) {
+        if (!item) {
             return;
         }
 
-        try {
-            await mediaStore.updateItemCategory(item.id, category);
-        } catch (error: unknown) {
-            options.onNotify(
-                getBricksErrorMessage(error, t('bricks.media.updateCategoryFailed')),
-                'error'
-            );
-        }
+        await moveItemToFolder(item.id, category ?? ALL_MEDIA_CATEGORIES_FILTER);
     }
 
     /**
-     * Asks for the deletion of the selected file to be confirmed.
+     * Moves the selected file to the trash, with no confirmation: the toast that reports it
+     * offers to take it back, and the trash keeps it after that. The details panel closes —
+     * its file has left the library.
      */
-    function requestDelete(): void {
-        if (selectedItemId.value === null) {
-            return;
-        }
-
-        isDeleteConfirmOpen.value = true;
-    }
-
-    /**
-     * Closes the deletion confirmation.
-     */
-    function closeDeleteConfirm(): void {
-        isDeleteConfirmOpen.value = false;
-    }
-
-    /**
-     * Deletes the selected file.
-     *
-     * A settled refusal of the server leaves the confirmation open — the file is
-     * where it was, and a retry is safe and at hand. An abort by the waiting ceiling
-     * closes it: the outcome is unknown, the file may have been deleted, and a retry
-     * would get a 404.
-     */
-    async function confirmDelete(): Promise<void> {
+    async function trashSelected(): Promise<void> {
         const id = selectedItemId.value;
 
-        if (id === null || !canDelete.value) {
-            return;
-        }
-
-        isDeleting.value = true;
-
-        try {
-            await mediaStore.removeItem(id);
+        if (id !== null && (await moveToTrash(id))) {
             selectedItemId.value = null;
-            isDeleteConfirmOpen.value = false;
-        } catch (error: unknown) {
-            options.onNotify(getBricksErrorMessage(error, t('bricks.media.deleteFailed')), 'error');
-
-            if (isRequestTimeoutError(error)) {
-                isDeleteConfirmOpen.value = false;
-            }
-        } finally {
-            isDeleting.value = false;
         }
     }
 
     /**
      * Resets the session of working with the media library: leaving the section is
-     * obliged to return the filter, the selection and the upload parameters to their
-     * initial values — otherwise the next opening would show the wrong category and
+     * obliged to return the folder, the selection and the upload parameters to their
+     * initial values — otherwise the next opening would show the wrong folder and
      * would upload files with the wrong settings.
      *
-     * The deletion confirmation is put out right here: it is rendered in the host,
-     * outside the section, and does not close on its own.
+     * The trash closes along with them: coming back to the section starts at the root
+     * of the library, as it does after a folder.
      */
     function resetSurface(): void {
         categoryFilter.value = ALL_MEDIA_CATEGORIES_FILTER;
+        isTrashOpen.value = false;
         selectedItemId.value = null;
         previewItem.value = null;
-        isDeleteConfirmOpen.value = false;
         uploadOptimization.value = { ...defaultOptimization };
     }
     // #endregion
@@ -344,20 +354,20 @@ export function usePublishMediaSurface(
         selectedItem,
         previewItem,
         mediaCount,
-        isDeleteConfirmOpen,
-        isDeleting,
+        isTrashOpen,
         ensureMedia,
         uploadFiles: handleUploadFiles,
         setOptimization,
         selectItem,
         closeDetails,
         openPreview,
+        previewSelected,
         closePreview,
+        openFolder,
+        setTrashOpen,
         updateMeta,
         updateCategory,
-        requestDelete,
-        closeDeleteConfirm,
-        confirmDelete,
+        trashSelected,
         resetSurface,
     };
 }

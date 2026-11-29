@@ -2,10 +2,15 @@
 /**
  * @description Publish settings inside the sidebar: the publication card of a saved
  * page, the layout, the device set of the page, the SEO fields together with the
- * address, the social image, the background color and the navigation items. In the
- * editor of a template only the styling stays — the layout, the devices, the background
- * and the navigation: the rest belongs to a page and is set when one is created from
- * the template.
+ * address, the social image, the background color, the navigation items, the page code
+ * and the schema transfer. In the editor of a template only the styling stays — the
+ * layout, the devices, the background and the navigation: the rest belongs to a page and
+ * is set when one is created from the template.
+ *
+ * The routing fields (the URL prefix and the subdomain) and the navigation editor are
+ * optional sections of the module (`usePublishPageSections`): off unless an option turns
+ * them on. The page code and the schema transfer close the panel — the part a developer
+ * looks for comes after the part an editor fills in.
  *
  * The publication card is the one of the dashboard details panel: the switch writes to
  * the server at once (the write belongs to the page — `useBuilderPublishToggle` — because
@@ -33,6 +38,7 @@ import type { TPublishFormErrors } from '../../../publish/types/dashboard';
 import type { TPublishedPageSummary } from '../../../../common/types/bricks-api';
 import type { TBricksPageDeviceSet } from '../../../../common/types/devices';
 import type { ISidebarPublishViewEmits, ISidebarPublishViewProps } from '../types/components';
+import type { IParsedSchemaFile } from '../../../publish/types/composables';
 
 // Vue
 import { computed, ref, watch } from 'vue';
@@ -44,6 +50,7 @@ import { Form } from 'vee-validate';
 // Composables
 import { useSidebarPublishForm } from '../composables/useSidebarPublishForm';
 import { usePublishDetailsUrl } from '../../../publish/composables/usePublishDetailsUrl';
+import { usePublishPageSections } from '../../../publish/composables/usePublishPageSections';
 import { useBuilderPermissions } from '../../../core/composables/useBuilderPermissions';
 import { useBuilderToast } from '../../../core/composables/useBuilderToast';
 
@@ -57,6 +64,7 @@ import { useBricksDevices } from '../../../../common/composables/useBricksDevice
 
 // Utils
 import { resolveDeviceIcon } from '../../../../common/utils/bricks/devices';
+import { findRemovedDeviceKeys } from '../../../core/utils/deviceKeyCleanup';
 
 // Components
 import BricksInput from '../../../../ui/inputs/BricksInput.vue';
@@ -67,14 +75,17 @@ import BricksCloseButton from '../../../../ui/base/modal/BricksCloseButton.vue';
 import BricksFieldHint from '../../../../ui/inputs/BricksFieldHint.vue';
 import BuilderPublishDevicesModal from '../../../publish/components/BuilderPublishDevicesModal.vue';
 import BuilderPublishSeoFields from '../../../publish/components/BuilderPublishSeoFields.vue';
+import BuilderPublishPageCodeFields from '../../../publish/components/BuilderPublishPageCodeFields.vue';
 import BuilderPublishPublicationCard from '../../../publish/components/BuilderPublishPublicationCard.vue';
 import BuilderShellSidebarNavigationEditor from './BuilderShellSidebarNavigationEditor.vue';
 import BuilderShellSidebarPublishSocialImage from './BuilderShellSidebarPublishSocialImage.vue';
+import BuilderShellSidebarPublishSchema from './BuilderShellSidebarPublishSchema.vue';
 // #endregion
 
 // #region Props
 const props = withDefaults(defineProps<ISidebarPublishViewProps>(), {
     isTemplate: false,
+    isSchemaImporting: false,
 });
 // #endregion
 
@@ -87,9 +98,10 @@ const { t } = useI18n();
 const publishStore = usePublishStore();
 const canvasStore = useCanvasStore();
 const componentsStore = useComponentsStore();
-const { projectDevices } = useBricksDevices();
+const { projectDevices, resolvePageDevices } = useBricksDevices();
 const { canEdit } = useBuilderPermissions();
 const { showToast } = useBuilderToast();
+const { isRoutingEnabled, isNavigationEnabled } = usePublishPageSections();
 
 const isDevicesModalOpen = ref(false);
 const {
@@ -159,15 +171,26 @@ const { liveUrl, liveHref, copyLiveUrl } = usePublishDetailsUrl({
 
 // #region Methods
 /**
- * Writes the device set into the editor state.
+ * Writes the device set into the editor state and drops the overrides of the devices it
+ * no longer carries.
  *
  * It travels to the server with the ordinary page save: the set and the schema are
  * one state, and a targeted PATCH would go past the version snapshot.
  *
+ * The overrides are dropped here rather than on every change of the set: the
+ * confirmation of this window is what promises their deletion (`stripDeviceKeys`).
+ * An imported file and a restored draft change the set too, and keep the schema whole.
+ *
  * @param config - Set of the page, or `null` for inheritance.
  */
 function handleSaveDevices(config: TBricksPageDeviceSet | null): void {
-    publishStore.currentFormState.viewportConfig = config;
+    const removedKeys = findRemovedDeviceKeys(
+        canvasStore.devices.map((device) => device.key),
+        resolvePageDevices(config).map((device) => device.key)
+    );
+
+    publishStore.setCurrentFormField('viewportConfig', config);
+    componentsStore.stripDeviceKeys(removedKeys);
 }
 
 /**
@@ -284,6 +307,15 @@ async function handleCopyUrl(): Promise<void> {
 }
 
 /**
+ * Passes a picked schema file to the page, which owns the image resolver.
+ *
+ * @param file - The parsed schema file.
+ */
+function handleImportSchema(file: IParsedSchemaFile): void {
+    emit('importSchema', file);
+}
+
+/**
  * Emits close event for parent handler.
  */
 function handleClose(): void {
@@ -396,8 +428,6 @@ watch(formKey, () => {
                 :description="settings.description || ''"
                 :keywords="settings.keywords || ''"
                 :noindex="settings.noindex === true"
-                :head-code="settings.headCode || ''"
-                :body-end-code="settings.bodyEndCode || ''"
                 :errors="mergeSeoErrors(errors)"
                 :disabled="isSubmitting"
                 @update:title="(val: string) => handleSeoFieldUpdate(setFieldValue, 'title', val)"
@@ -411,16 +441,10 @@ watch(formKey, () => {
                     (val: string) => handleSeoFieldUpdate(setFieldValue, 'keywords', val)
                 "
                 @update:noindex="handleNoindexUpdate"
-                @update:head-code="
-                    (val: string) => handleSeoFieldUpdate(setFieldValue, 'headCode', val)
-                "
-                @update:body-end-code="
-                    (val: string) => handleSeoFieldUpdate(setFieldValue, 'bodyEndCode', val)
-                "
             >
                 <template #address>
                     <div :class="$style.addressFields">
-                        <div :class="$style.addressField">
+                        <div v-if="isRoutingEnabled" :class="$style.addressField">
                             <BricksInput
                                 :label="t('bricks.publish.urlPrefix')"
                                 :value="settings.urlPrefix"
@@ -439,7 +463,7 @@ watch(formKey, () => {
                             }}</BricksFieldHint>
                         </div>
 
-                        <div :class="$style.addressField">
+                        <div v-if="isRoutingEnabled" :class="$style.addressField">
                             <BricksInput
                                 :label="t('bricks.publish.subdomain')"
                                 :value="settings.subdomain"
@@ -486,9 +510,32 @@ watch(formKey, () => {
                 />
             </div>
 
-            <div :class="$style.formGroup">
+            <div v-if="isNavigationEnabled" :class="$style.formGroup">
                 <BuilderShellSidebarNavigationEditor />
             </div>
+
+            <BuilderPublishPageCodeFields
+                v-if="!props.isTemplate"
+                :class="$style.codeFields"
+                :head-code="settings.headCode || ''"
+                :body-end-code="settings.bodyEndCode || ''"
+                :errors="mergeSeoErrors(errors)"
+                :disabled="isSubmitting"
+                @update:head-code="
+                    (val: string) => handleSeoFieldUpdate(setFieldValue, 'headCode', val)
+                "
+                @update:body-end-code="
+                    (val: string) => handleSeoFieldUpdate(setFieldValue, 'bodyEndCode', val)
+                "
+            />
+
+            <BuilderShellSidebarPublishSchema
+                v-if="!props.isTemplate"
+                :pagename="settings.pagename || ''"
+                :is-importing="props.isSchemaImporting"
+                :disabled="isSubmitting"
+                @import-file="handleImportSchema"
+            />
         </Form>
     </div>
 </template>
@@ -561,7 +608,8 @@ watch(formKey, () => {
     }
 }
 
-.seoFields {
+.seoFields,
+.codeFields {
     margin-bottom: 1.6rem;
 }
 

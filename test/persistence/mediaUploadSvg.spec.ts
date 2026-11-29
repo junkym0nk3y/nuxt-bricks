@@ -4,7 +4,7 @@ import type {
     IResolvedMediaConfig,
     IUploadedFilePart,
 } from '../../src/runtime/modules/persistence/types/media';
-import type { IMediaItem } from '../../src/runtime/modules/common/types/media';
+import type { IMediaItem, IMediaTrashItem } from '../../src/runtime/modules/common/types/media';
 import type { IMediaOrchestrationDeps } from '../../src/runtime/modules/persistence/types/mediaOrchestration';
 import type {
     ICreateMediaPayload,
@@ -86,9 +86,6 @@ describe('prepareUpload: SVG buffer == svgContent, оба санитизиров
         let uploadedBuffer: Buffer | null = null;
         const deps: IMediaOrchestrationDeps = {
             storage: {
-                async getMedia(): Promise<IMediaItem | null> {
-                    return null;
-                },
                 async createMedia(payload: ICreateMediaPayload): Promise<IMediaItem> {
                     return {
                         id: 1,
@@ -106,8 +103,11 @@ describe('prepareUpload: SVG buffer == svgContent, оба санитизиров
                         mockUrl: payload.mockUrl ?? null,
                     };
                 },
-                async deleteMedia(): Promise<boolean> {
-                    return true;
+                async listTrashedMedia(): Promise<IMediaTrashItem[]> {
+                    return [];
+                },
+                async purgeTrashedMedia(): Promise<boolean> {
+                    return false;
                 },
             },
             publish: {

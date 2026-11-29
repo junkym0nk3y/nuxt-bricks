@@ -5,10 +5,16 @@
  * NEW object built only from the known normalized fields. The shared primitives are
  * in payloadPrimitives.ts, the pages' validators in payloadValidation.ts.
  */
-import type { ICreateMediaCategoryPayload, TUpdateMediaPayload } from '../../types/adapters';
+import type {
+    ICreateMediaCategoryPayload,
+    TUpdateMediaCategoryPayload,
+    TUpdateMediaPayload,
+} from '../../types/adapters';
+import type { TMediaCategoryFilesMode } from '../../../common/types/media';
 import { assertKnownKeys, invalid, requireString } from './payloadPrimitives';
 import {
     ALL_MEDIA_CATEGORIES_FILTER,
+    MEDIA_CATEGORY_DESCRIPTION_MAX_LENGTH,
     MEDIA_CATEGORY_LABEL_MAX_LENGTH,
     MEDIA_CATEGORY_SLUG_MAX_LENGTH,
     mediaCategoryLabelToSlug,
@@ -20,7 +26,11 @@ import {
 
 // #region Constants
 const UPDATE_MEDIA_KEYS = new Set(['filename', 'alt', 'category']);
-const CREATE_MEDIA_CATEGORY_KEYS = new Set(['label']);
+const MEDIA_CATEGORY_KEYS = new Set(['label', 'description']);
+const MEDIA_CATEGORY_FILES_MODES: ReadonlySet<string> = new Set<TMediaCategoryFilesMode>([
+    'root',
+    'trash',
+]);
 // #endregion
 
 /**
@@ -86,12 +96,11 @@ export function validateMediaCategory(value: unknown): string {
 export function validateCreateMediaCategoryPayload(
     body: Record<string, unknown>
 ): ICreateMediaCategoryPayload {
-    assertKnownKeys(body, CREATE_MEDIA_CATEGORY_KEYS);
+    assertKnownKeys(body, MEDIA_CATEGORY_KEYS);
 
-    const label = requireString(body.label, 'label', {
-        min: 1,
-        max: MEDIA_CATEGORY_LABEL_MAX_LENGTH,
-    });
+    const label = requireCategoryLabel(body.label);
+    const description =
+        body.description === undefined ? '' : requireCategoryDescription(body.description);
     const slug = mediaCategoryLabelToSlug(label);
 
     if (!slug) {
@@ -107,5 +116,84 @@ export function validateCreateMediaCategoryPayload(
         invalid(`Category slug "${ALL_MEDIA_CATEGORIES_FILTER}" is reserved for the "all" filter`);
     }
 
-    return { slug, label };
+    return { slug, label, description };
+}
+
+/**
+ * Validates a category caption.
+ *
+ * @param value - The raw value of the field.
+ * @returns The caption after a trim.
+ */
+function requireCategoryLabel(value: unknown): string {
+    return requireString(value, 'label', { min: 1, max: MEDIA_CATEGORY_LABEL_MAX_LENGTH });
+}
+
+/**
+ * Validates a folder description: plain text, empty allowed (that is how it is cleared).
+ *
+ * @param value - The raw value of the field.
+ * @returns The description after a trim.
+ */
+function requireCategoryDescription(value: unknown): string {
+    return requireString(value, 'description', { max: MEDIA_CATEGORY_DESCRIPTION_MAX_LENGTH });
+}
+
+/**
+ * Validates the payload of PATCH /api/bricks/media/categories/:slug: the caption, the
+ * description or both. The slug never changes — it is what the files and the filter refer
+ * to, and a rename that moved it would have to rewrite every file of the folder.
+ *
+ * @param body - The normalized request body.
+ * @returns The fields to write; at least one.
+ */
+export function validateUpdateMediaCategoryPayload(
+    body: Record<string, unknown>
+): TUpdateMediaCategoryPayload {
+    assertKnownKeys(body, MEDIA_CATEGORY_KEYS);
+
+    const result: TUpdateMediaCategoryPayload = {};
+
+    if (body.label !== undefined) {
+        result.label = requireCategoryLabel(body.label);
+    }
+
+    if (body.description !== undefined) {
+        result.description = requireCategoryDescription(body.description);
+    }
+
+    if (Object.keys(result).length === 0) {
+        invalid('No fields to update');
+    }
+
+    return result;
+}
+
+/**
+ * Validates the `files` query parameter of DELETE /api/bricks/media/categories/:slug.
+ * Absent means `root`: a deletion that says nothing keeps every file in the library, the
+ * way the endpoint worked before the trash existed.
+ *
+ * @param value - The raw value of the parameter.
+ * @returns What to do with the files of the folder.
+ */
+export function validateMediaCategoryFilesMode(value: unknown): TMediaCategoryFilesMode {
+    if (value === undefined) {
+        return 'root';
+    }
+
+    if (!isMediaCategoryFilesMode(value)) {
+        invalid('Query parameter "files" must be "root" or "trash"');
+    }
+
+    return value;
+}
+
+/**
+ * Checks that a value is one of the modes of a category deletion.
+ *
+ * @param value - The raw value.
+ */
+function isMediaCategoryFilesMode(value: unknown): value is TMediaCategoryFilesMode {
+    return typeof value === 'string' && MEDIA_CATEGORY_FILES_MODES.has(value);
 }

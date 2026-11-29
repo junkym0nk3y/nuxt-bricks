@@ -146,7 +146,7 @@ describe('page code on create in the Postgres adapter', () => {
 
         const [sql, values] = queryOneMock.mock.calls[0] as [string, unknown[]];
         expect(sql).toContain('head_code, body_end_code, noindex');
-        expect(values.slice(-3)).toEqual([HEAD_CODE, BODY_CODE, true]);
+        expect(values.slice(-4, -1)).toEqual([HEAD_CODE, BODY_CODE, true]);
     });
 
     it('creates a page without code and indexable when the payload is silent', async () => {
@@ -156,7 +156,7 @@ describe('page code on create in the Postgres adapter', () => {
         });
 
         const [, values] = queryOneMock.mock.calls[0] as [string, unknown[]];
-        expect(values.slice(-3)).toEqual([null, null, false]);
+        expect(values.slice(-4, -1)).toEqual([null, null, false]);
     });
 });
 
@@ -166,6 +166,10 @@ describe('page code in the public projection', () => {
             ...buildPage({ headCode: HEAD_CODE, bodyEndCode: BODY_CODE, noindex: true }),
             schema: { components: [] },
             revision: 1,
+            authorId: null,
+            authorName: null,
+            accessRestricted: false,
+            editorIds: [],
         };
 
         const projection = toPublicPageProjection(row);

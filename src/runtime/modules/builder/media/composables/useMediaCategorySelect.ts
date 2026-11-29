@@ -64,10 +64,16 @@ export function useMediaCategorySelect(options: IMediaCategorySelectOptions): IM
      * With no file there is nothing to change: a selector leaving the screen along
      * with the file it belonged to must not send a change after it.
      *
+     * A pick of the category the select shows travels up too. The select shows the
+     * store, and the store learns of a move only from its answer: while a move to B is
+     * in flight the select still shows A, and dropping a pick of A here left the file
+     * in B. Whether a pick is a repeat is decided by the queue of moves, which knows
+     * what is in flight.
+     *
      * @param value - The value reported by the select.
      */
     function handleCategoryChange(value: TBrickDemoValues | null): void {
-        if (!options.item() || typeof value !== 'string' || value === selectedCategory.value) {
+        if (!options.item() || typeof value !== 'string') {
             return;
         }
 

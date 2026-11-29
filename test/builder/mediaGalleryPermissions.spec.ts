@@ -7,8 +7,8 @@
  * Скрытые контролы проверяются отдельно (test/builder/mediaPermissions.spec.ts);
  * здесь — что за ними стоит отказ, а не только отсутствие кнопки.
  *
- * Границы разные: загрузка и правка метаданных — запись (`editor` и выше),
- * удаление файла — только `admin`.
+ * Граница одна: загрузка, правка метаданных и удаление файла — запись (`editor` и
+ * выше), наблюдателю не достаётся ничего.
  */
 
 // #region Imports
@@ -70,6 +70,14 @@ vi.mock('../../src/runtime/modules/builder/media/stores/media', () => ({
 
 vi.mock('../../src/runtime/modules/builder/media/stores/mediaCategories', () => ({
     useMediaCategoriesStore: () => categoriesStoreMock,
+}));
+
+vi.mock('../../src/runtime/modules/builder/media/stores/mediaTrash', () => ({
+    useMediaTrashStore: () => ({ reloadTrashIfSeen: vi.fn(), restoreItem: vi.fn() }),
+}));
+
+vi.mock('../../src/runtime/modules/builder/media/stores/mediaWriteOrder', () => ({
+    useMediaWriteOrderStore: () => ({ readCategoryGeneration: () => undefined }),
 }));
 
 vi.mock('../../src/runtime/modules/builder/media/composables/useMediaUpload', () => ({
@@ -156,12 +164,12 @@ function mountGallery(role: TBricksUserRole): VueWrapper {
                 BricksButton: true,
                 BricksCloseButton: true,
                 BricksToast: true,
-                BricksConfirmModal: true,
+                BuilderMediaGalleryFolderDeleteModal: true,
                 BricksSearchInput: true,
-                BuilderMediaGalleryFilters: true,
+                BuilderMediaGalleryToolbar: true,
                 BuilderMediaGalleryUploadControls: true,
                 BuilderMediaGalleryDropOverlay: true,
-                BuilderMediaGalleryGrid: true,
+                BuilderMediaGalleryBrowser: true,
                 BuilderMediaGalleryMetaPanel: true,
                 BuilderMediaGalleryPreviewLightbox: true,
             },
@@ -175,13 +183,13 @@ function mountGallery(role: TBricksUserRole): VueWrapper {
  * @param wrapper - Смонтированная галерея.
  */
 async function selectItem(wrapper: VueWrapper): Promise<void> {
-    wrapper.findComponent({ name: 'BuilderMediaGalleryGrid' }).vm.$emit('select', MEDIA_ITEM);
+    wrapper.findComponent({ name: 'BuilderMediaGalleryBrowser' }).vm.$emit('select', MEDIA_ITEM);
     await wrapper.vm.$nextTick();
 }
 
 /**
  * Прогоняет все программные пути записи: перетаскивание файла, правку
- * метаданных, смену категории и подтверждение удаления.
+ * метаданных, смену категории и удаление в корзину (подтверждения у него нет).
  *
  * @param role - Роль сессии.
  */
@@ -197,11 +205,6 @@ async function runGalleryWrites(role: TBricksUserRole): Promise<void> {
     metaPanel.vm.$emit('update-meta', { alt: 'Описание' });
     metaPanel.vm.$emit('update-category', 'promo');
     metaPanel.vm.$emit('remove');
-    await wrapper.vm.$nextTick();
-
-    // Первая из двух подтверждающих модалок — удаление файла (вторая удаляет
-    // категорию и проверяется отдельной спекой)
-    wrapper.findAllComponents({ name: 'BricksConfirmModal' })[0]?.vm.$emit('confirm');
     await wrapper.vm.$nextTick();
 
     wrapper.unmount();
@@ -224,7 +227,7 @@ describe('медиатека: программные пути записи по 
         expect(mediaStoreMock.removeItem).not.toHaveBeenCalled();
     });
 
-    it('редактору даёт загрузку и правку, но не удаление файла', async () => {
+    it('редактору даёт загрузку, правку и удаление файла', async () => {
         await runGalleryWrites('editor');
 
         expect(uploadFilesMock).toHaveBeenCalled();
@@ -232,13 +235,6 @@ describe('медиатека: программные пути записи по 
             alt: 'Описание',
         });
         expect(mediaStoreMock.updateItemCategory).toHaveBeenCalledWith(MEDIA_ITEM.id, 'promo');
-        expect(mediaStoreMock.removeItem).not.toHaveBeenCalled();
-    });
-
-    it('администратору разрешает и удаление', async () => {
-        await runGalleryWrites('admin');
-
-        expect(uploadFilesMock).toHaveBeenCalled();
         expect(mediaStoreMock.removeItem).toHaveBeenCalledWith(MEDIA_ITEM.id);
     });
 });

@@ -9,13 +9,14 @@
  * Pinia.
  */
 import type { IPagesLoadStoreDeps } from '../types/publishStore';
+import { toStoreInstanceKey } from '../../../common/utils/storeInstanceKey';
 import { fetchAllPagesRequest } from './publishApi';
 
 /**
- * The unfinished loads, per store instance (on the server there is one of those
- * per request). They are what makes parallel readers — the opening of a builder
- * session and the page selector in the toolbar — wait for one request instead of
- * sending one each.
+ * The unfinished loads, per store instance (`toStoreInstanceKey`; on the server
+ * there is one of those per request). They are what makes parallel readers — the
+ * opening of a builder session and the page selector in the toolbar — wait for one
+ * request instead of sending one each.
  */
 const pendingPagesLoads = new WeakMap<object, Promise<void>>();
 
@@ -97,7 +98,7 @@ export async function ensureAllPagesLoaded(
         return;
     }
 
-    const pending = pendingPagesLoads.get(store);
+    const pending = pendingPagesLoads.get(toStoreInstanceKey(store));
     if (pending) {
         await pending;
         return;
@@ -117,15 +118,15 @@ export async function ensureAllPagesLoaded(
         }
     })();
 
-    pendingPagesLoads.set(store, request);
+    pendingPagesLoads.set(toStoreInstanceKey(store), request);
 
     try {
         await request;
     } finally {
         // Its own promise only: while it was awaited the slot may have been
         // taken by the next one
-        if (pendingPagesLoads.get(store) === request) {
-            pendingPagesLoads.delete(store);
+        if (pendingPagesLoads.get(toStoreInstanceKey(store)) === request) {
+            pendingPagesLoads.delete(toStoreInstanceKey(store));
         }
     }
 }

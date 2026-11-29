@@ -7,10 +7,10 @@
  *
  * The rule is derived from the METHOD and the PREFIX, not from a concrete route
  * with parameters. That is deliberate: the approved access matrix maps onto
- * method semantics one to one — deletion (of pages, versions, media,
- * categories) is available to `admin` only, other writes (saving, publishing,
- * uploading, the device set) to `editor` and above, reads to `viewer`. Parsing
- * `:id` and `**:address` is not needed for that at all, and a second path
+ * method semantics almost one to one — writes (saving, publishing, uploading, the
+ * device set) need `editor` and above, reads `viewer`, deletion `admin`. The one
+ * exception is a short list of deletions an editor makes (`EDITOR_DELETIONS`),
+ * matched by segments; `**:address` is never parsed, and a full second path
  * parser standing next to the Nitro router would inevitably diverge from it at
  * the edges.
  *
@@ -46,14 +46,66 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
  * long URL in the body, not because anything is written). Were it to require
  * `editor`, a viewer would get a canvas with no images.
  *
- * `media/import` is the opposite: a POST that registers the whole managed
- * prefix of the storage in the media library at once. That is a bulk operation
- * on the library rather than work on a page, hence `admin`.
+ * `access/candidates` is a GET that only the one who lets people into a page needs: it
+ * lists the editors' accounts, and a viewer has nobody to let in.
  */
 const PATH_ACCESS_OVERRIDES: Record<string, TBricksAccessRequirement> = {
     '/api/bricks/media/s3-proxy': 'viewer',
-    '/api/bricks/media/import': 'admin',
+    '/api/bricks/access/candidates': 'editor',
 };
+
+/**
+ * Deletions an editor makes, as the segments under the API prefix: `:id` stands for a
+ * numeric segment, `:slug` for any non-empty one. The media library — files and folders —
+ * is shared work, and deleting from it is the same right as uploading into it: a deleted
+ * file goes to the trash and comes back from it. Deleting for good (`media/trash` and
+ * `media/trash/:id`) is not on the list and stays `admin` — the one media action that
+ * cannot be undone. A page lets an editor through here, and its handler narrows the right
+ * to the author of the page.
+ *
+ * The page id is numeric on purpose: a bare `:id` would match every one-segment path, and a
+ * future `DELETE /api/bricks/<word>` would silently become an editor right. Every other
+ * deletion (templates, and any handler to come) stays `admin`: a new one gets the narrowest
+ * right.
+ */
+const EDITOR_DELETIONS: readonly (readonly string[])[] = [
+    [':id'],
+    ['media', ':id'],
+    ['media', 'categories', ':slug'],
+];
+
+/** A numeric path segment, as `:id` in `EDITOR_DELETIONS` expects it */
+const NUMERIC_SEGMENT = /^\d+$/;
+
+/**
+ * Whether a path segment fits a part of an `EDITOR_DELETIONS` pattern.
+ *
+ * @param part - The pattern part: a literal, `:id` or `:slug`.
+ * @param segment - The path segment.
+ */
+function matchesDeletionPart(part: string, segment: string): boolean {
+    if (part === ':id') {
+        return NUMERIC_SEGMENT.test(segment);
+    }
+
+    return part.startsWith(':') ? segment !== '' : part === segment;
+}
+
+/**
+ * Whether a DELETE is one of `EDITOR_DELETIONS`.
+ *
+ * @param pathname - Logical request path (without baseURL and query).
+ * @returns Whether an editor may make it.
+ */
+function isEditorDeletion(pathname: string): boolean {
+    const segments = pathname.slice(BRICKS_API_PREFIX.length + 1).split('/');
+
+    return EDITOR_DELETIONS.some(
+        (pattern) =>
+            pattern.length === segments.length &&
+            pattern.every((part, index) => matchesDeletionPart(part, segments[index] ?? ''))
+    );
+}
 
 /**
  * Prefix of the account management handlers: administrator only.
@@ -81,8 +133,9 @@ const USER_MANAGEMENT_PREFIX = '/api/bricks/users';
  * (`assertAdminRole`): it also catches the case where the static route somehow
  * did not match.
  *
- * The paths are spelled out in full: `PATH_ACCESS_OVERRIDES` next to it is
- * built the same way — there is still no second parser of parametric paths here.
+ * The paths are spelled out in full, like `PATH_ACCESS_OVERRIDES` next to it: the
+ * only parametric matcher here (`isEditorDeletion`) relaxes deletions, and an own
+ * profile route has no business passing through it.
  */
 const OWN_PROFILE_ROUTES: ReadonlySet<string> = new Set([
     'PATCH /api/bricks/users/me',
@@ -218,7 +271,7 @@ export function resolveRequiredAccess(
     }
 
     if (normalizedMethod === 'DELETE') {
-        return 'admin';
+        return isEditorDeletion(pathname) ? 'editor' : 'admin';
     }
 
     if (WRITE_METHODS.has(normalizedMethod)) {

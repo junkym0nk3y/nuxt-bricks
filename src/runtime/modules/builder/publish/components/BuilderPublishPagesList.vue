@@ -61,14 +61,19 @@ const emit = defineEmits<IPublishPagesListEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit } = useBuilderPermissions();
+const { canEdit, userId } = useBuilderPermissions();
 
-const FILTERS: TPublishPagesFilter[] = ['all', 'published', 'drafts'];
+const FILTERS: TPublishPagesFilter[] = ['all', 'mine', 'published', 'drafts'];
 // #endregion
 
 // #region Computed
+/**
+ * The segments of the list. "Mine" goes second, next to "All": it is the second most
+ * asked question of the list. Without accounts (the basic mode) nobody is an author, and
+ * the segment would always be empty — it is not shown.
+ */
 const filterItems = computed<IBricksTabItem[]>(() =>
-    FILTERS.map((filter) => ({
+    FILTERS.filter((filter) => filter !== 'mine' || userId.value !== null).map((filter) => ({
         value: filter,
         label: t(`bricks.publish.dashboard.filters.${filter}`),
         count: props.counts[filter],

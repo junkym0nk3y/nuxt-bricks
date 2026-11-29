@@ -1,7 +1,8 @@
 // #region Imports
 // Types
-import type { IBuilderPermissions, TFetchSessionRole } from '../types/permissions';
+import type { IBuilderPermissions, TFetchSessionIdentity } from '../types/permissions';
 import type { TBricksUserRole } from '../../../common/types/auth';
+import type { IPageAccessViewer } from '../../../common/types/pageAccess';
 
 // Vue
 import { computed } from 'vue';
@@ -19,6 +20,12 @@ import { useRequestEvent, useRuntimeConfig, useState } from '#imports';
 // #region Data
 /** Key of the shared role state: one value per application */
 const ROLE_STATE_KEY = 'bricks-session-role';
+
+/** Key of the shared id of the signed-in account, next to the role it arrives with */
+const USER_ID_STATE_KEY = 'bricks-session-user-id';
+
+/** Key of the lock of the page the builder holds */
+const PAGE_LOCK_STATE_KEY = 'bricks-page-locked';
 
 /** Role the permissions are computed from while the real one is unknown */
 const FALLBACK_ROLE: TBricksUserRole = 'viewer';
@@ -71,20 +78,28 @@ export function useBuilderPermissions(): IBuilderPermissions {
     const roleState = useState<TBricksUserRole | null>(ROLE_STATE_KEY, () =>
         isDatabaseMode ? (event?.context.bricksUser?.role ?? null) : BRICKS_BASIC_MODE_ROLE
     );
+    const userIdState = useState<number | null>(USER_ID_STATE_KEY, () =>
+        isDatabaseMode ? (event?.context.bricksUser?.id ?? null) : null
+    );
+    const pageLockState = useState<boolean>(PAGE_LOCK_STATE_KEY, () => false);
     // #endregion
 
     // #region Computed
     const role = computed<TBricksUserRole>(() => roleState.value ?? FALLBACK_ROLE);
     const isRoleKnown = computed<boolean>(() => roleState.value !== null);
+    const userId = computed<number | null>(() => userIdState.value);
+    const viewer = computed<IPageAccessViewer>(() => ({
+        userId: userIdState.value,
+        role: role.value,
+    }));
+    const isPageLocked = computed<boolean>(() => pageLockState.value);
 
     const canEdit = computed<boolean>(
-        () => BRICKS_ROLE_RANK[role.value] >= BRICKS_ROLE_RANK.editor
+        () => BRICKS_ROLE_RANK[role.value] >= BRICKS_ROLE_RANK.editor && !pageLockState.value
     );
-    const canDelete = computed<boolean>(
-        () => BRICKS_ROLE_RANK[role.value] >= BRICKS_ROLE_RANK.admin
-    );
+    const isAdmin = computed<boolean>(() => BRICKS_ROLE_RANK[role.value] >= BRICKS_ROLE_RANK.admin);
     const canManageUsers = computed<boolean>(
-        () => canDelete.value && isDatabaseMode && isUserManagementAllowed
+        () => isAdmin.value && isDatabaseMode && isUserManagementAllowed
     );
     // The role plays no part: anyone signed in changes their own password, a viewer
     // included. The endpoint for someone else's password is closed by the same flag,
@@ -104,20 +119,45 @@ export function useBuilderPermissions(): IBuilderPermissions {
      * permissions are already computed from the narrowest role and the interface
      * stays in view mode.
      *
-     * @param fetchRole - Role loader from the auth domain.
+     * @param fetchIdentity - Identity loader from the auth domain.
      */
-    async function ensureRole(fetchRole: TFetchSessionRole): Promise<void> {
+    async function ensureRole(fetchIdentity: TFetchSessionIdentity): Promise<void> {
         if (isRoleKnown.value) {
             return;
         }
 
         try {
-            roleState.value = await fetchRole();
+            const identity = await fetchIdentity();
+
+            roleState.value = identity?.role ?? null;
+            userIdState.value = identity?.id ?? null;
         } catch (error: unknown) {
             console.error('[Builder] Failed to resolve session role:', error);
         }
     }
+
+    /**
+     * Locks or unlocks the page the builder holds.
+     *
+     * @param value - Whether the page is closed to this account.
+     */
+    function setPageLocked(value: boolean): void {
+        pageLockState.value = value;
+    }
     // #endregion
 
-    return { role, isRoleKnown, canEdit, canDelete, canManageUsers, canChangePassword, ensureRole };
+    return {
+        role,
+        isRoleKnown,
+        userId,
+        viewer,
+        canEdit,
+        isPageLocked,
+        canDeleteTemplates: isAdmin,
+        canPurgeMediaTrash: isAdmin,
+        canManageUsers,
+        canChangePassword,
+        ensureRole,
+        setPageLocked,
+    };
 }

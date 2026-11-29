@@ -65,6 +65,8 @@ function resolveStoredViewportConfig(stored: unknown): TBricksPageDeviceSet | nu
  * @param pageId - The page identifier.
  * @param versionId - The version identifier (must belong to pageId).
  * @param expectedRevision - The optimistic locking precondition.
+ * @param claimAuthorId - The account rolling back: the author of a page with none
+ * (`IStorageAdapter.updatePage`); null — no accounts.
  * @returns The updated page.
  * @throws An h3 404 error — the version or the page was not found;
  * an h3 400 error — the stored version carries a schema failing the structural
@@ -76,7 +78,8 @@ export async function restorePageVersion(
     deps: IPageVersionRestoreDeps,
     pageId: number,
     versionId: number,
-    expectedRevision: number
+    expectedRevision: number,
+    claimAuthorId: number | null = null
 ): Promise<IBricksPageRow> {
     const version = await deps.storage.getPageVersion(pageId, versionId);
 
@@ -114,14 +117,18 @@ export async function restorePageVersion(
     // stays inheriting
     const restoredViewportConfig = resolveStoredViewportConfig(version.viewportConfig);
 
-    const result = await deps.storage.updatePage(pageId, {
-        schema: version.schema,
-        layout: version.layout,
-        backgroundColor: version.backgroundColor,
-        thumbnailUrl: version.thumbnailUrl,
-        viewportConfig: restoredViewportConfig,
-        expectedRevision,
-    });
+    const result = await deps.storage.updatePage(
+        pageId,
+        {
+            schema: version.schema,
+            layout: version.layout,
+            backgroundColor: version.backgroundColor,
+            thumbnailUrl: version.thumbnailUrl,
+            viewportConfig: restoredViewportConfig,
+            expectedRevision,
+        },
+        claimAuthorId
+    );
 
     if (!result) {
         throw createError({

@@ -12,6 +12,24 @@ import {
 } from '../utils/storageErrors';
 
 /**
+ * The access fields of a page (`IPageAccessFields`): the author with the name to show, the
+ * closing and the ids of the listed editors.
+ *
+ * Every column is qualified by the table name: the fragment also stands in the RETURNING of
+ * an INSERT and of an UPDATE, and inside its subqueries a bare `id` would be the id of the
+ * account. A closed page that lost its author reads as open — the deletion of an account
+ * must not lock its pages away from every editor at once.
+ */
+const PAGE_ACCESS_FIELDS = `
+    bricks_pages.author_id as "authorId",
+    (SELECT COALESCE(NULLIF(btrim(u.display_name), ''), u.username)
+        FROM bricks_users u WHERE u.id = bricks_pages.author_id) as "authorName",
+    (bricks_pages.access_restricted AND bricks_pages.author_id IS NOT NULL) as "accessRestricted",
+    ARRAY(SELECT e.user_id FROM bricks_page_editors e
+        WHERE e.page_id = bricks_pages.id ORDER BY e.user_id) as "editorIds"
+`;
+
+/**
  * The page selection fields (bricks_pages) with camelCase aliases.
  */
 export const PAGE_SELECT_FIELDS = `
@@ -34,7 +52,8 @@ export const PAGE_SELECT_FIELDS = `
     noindex,
     revision,
     created_at as "createdAt",
-    updated_at as "updatedAt"
+    updated_at as "updatedAt",
+    ${PAGE_ACCESS_FIELDS}
 `;
 
 /**
@@ -61,7 +80,8 @@ export const PAGE_SUMMARY_FIELDS = `
     noindex,
     revision,
     created_at as "createdAt",
-    updated_at as "updatedAt"
+    updated_at as "updatedAt",
+    ${PAGE_ACCESS_FIELDS}
 `;
 
 /**
@@ -123,6 +143,16 @@ export const MEDIA_SELECT_FIELDS = `
 `;
 
 /**
+ * The selection fields of a trashed media record: the media fields and the note of the
+ * deletion.
+ */
+export const MEDIA_TRASH_SELECT_FIELDS = `${MEDIA_SELECT_FIELDS},
+    deleted_at as "deletedAt",
+    deleted_by_name as "deletedByName",
+    trashed_category_label as "trashedCategoryLabel"
+`;
+
+/**
  * The media category selection fields (bricks_media_categories) with camelCase
  * aliases.
  */
@@ -130,6 +160,7 @@ export const MEDIA_CATEGORY_SELECT_FIELDS = `
     id,
     slug,
     label,
+    description,
     sort_order as "sortOrder"
 `;
 
@@ -219,6 +250,9 @@ export const PAGE_UPDATE_FIELDS: ReadonlySet<string> = new Set([
  * keys).
  */
 export const MEDIA_UPDATE_FIELDS: ReadonlySet<string> = new Set(['filename', 'alt', 'category']);
+
+/** The bricks_media_categories fields allowed to be updated (camelCase keys). */
+export const MEDIA_CATEGORY_UPDATE_FIELDS: ReadonlySet<string> = new Set(['label', 'description']);
 
 /**
  * Assembles a dynamic UPDATE from the passed fields (camelCase → snake_case).

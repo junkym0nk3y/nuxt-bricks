@@ -89,8 +89,8 @@ async function cleanupStalePage(api, pagename, cookie) {
 }
 
 /**
- * The media stage (S3): a category → a multipart upload → a record with an id → deleting
- * the file and the category.
+ * The media stage (S3): a category → a multipart upload → a record with an id → the file
+ * into the trash and out of it for good → deleting the category.
  *
  * The category is created right here instead of being taken ready-made: the slug is
  * computed by the server, and a repeated POST with the same label returns the existing
@@ -134,12 +134,24 @@ async function runMediaStage(origin, api, cookie) {
     // The file goes before the category: deleting a category takes it off its own files,
     // so the reverse order would already be checking a different relation
     await api(`/api/bricks/media/${media.id}`, { method: 'DELETE', cookie, expectStatus: 200 });
+    const trash = await api('/api/bricks/media/trash', { cookie, expectStatus: 200 });
+    assertOk(
+        trash.data?.items?.some((item) => item.id === media.id),
+        'the deleted file is not in the trash'
+    );
+    // The purge is what deletes the object in the bucket: without it every run of the
+    // stage would leave a trashed record and its file behind
+    await api(`/api/bricks/media/trash/${media.id}`, {
+        method: 'DELETE',
+        cookie,
+        expectStatus: 200,
+    });
     await api(`/api/bricks/media/categories/${slug}`, {
         method: 'DELETE',
         cookie,
         expectStatus: 200,
     });
-    console.info('[integration-smoke] Media upload and delete through S3 passed');
+    console.info('[integration-smoke] Media upload, trash and purge through S3 passed');
 }
 
 /**

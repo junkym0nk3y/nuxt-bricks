@@ -27,8 +27,9 @@ import {
  * is best-effort and runs AFTER the row is deleted — a storage failure must not
  * turn a successful account deletion into an error that can no longer be retried.
  *
- * The pages and the media of a deleted author remain: authorship is not stored in
- * the schema, and an account is only a way into the system.
+ * The pages and the media of a deleted author remain: an account is only a way into
+ * the system. The foreign key takes the author off the account's pages, and a page it
+ * had closed reads as open again.
  */
 export default defineEventHandler(async (event) => {
     try {

@@ -2,7 +2,8 @@
 /**
  * @description The page creation form: the meta fields, the choice of the content
  * source (a blank canvas, a template or a JSON file), the "Advanced" section with the
- * routing, the keywords and the device set, and the nested template picker.
+ * routing (when the module turns it on), the keywords and the device set, and the
+ * nested template picker.
  *
  * Decisions held by the markup: the warning about the orphan device keys stands
  * before the submit rather than becoming a toast after it — while the page is not
@@ -46,6 +47,7 @@ import { KEYWORDS_MAX_LENGTH } from '../../../common/constants/publish';
 // Composables
 import { usePublishCreatePageForm } from '../composables/usePublishCreatePageForm';
 import { useSchemaFileTransfer } from '../composables/useSchemaFileTransfer';
+import { usePublishPageSections } from '../composables/usePublishPageSections';
 import { useBricksDevices } from '../../../common/composables/useBricksDevices';
 import { useTemplatesData } from '../../templates/composables/useTemplatesData';
 
@@ -80,6 +82,8 @@ const emit = defineEmits<IPublishCreatePageModalEmits>();
 // #region Data
 const { t } = useI18n();
 const { fileInputRef, openFilePicker, readSelectedFile } = useSchemaFileTransfer();
+/** The prefix and the subdomain are an optional section of the module, off by default */
+const { isRoutingEnabled } = usePublishPageSections();
 
 /** The source of the content: a picked file makes the page non-empty */
 const source = ref<TPublishCreatePageSource>('blank');
@@ -574,7 +578,7 @@ onMounted(() => {
                     :label="t('bricks.publish.dashboard.createModal.advanced')"
                 >
                     <div :class="$style.advancedFields">
-                        <div :class="$style.field">
+                        <div v-if="isRoutingEnabled" :class="$style.field">
                             <BricksInput
                                 :label="t('bricks.publish.urlPrefix')"
                                 :value="urlPrefix"
@@ -589,7 +593,7 @@ onMounted(() => {
                                 {{ t('bricks.publish.urlPrefixHint') }}
                             </BricksFieldHint>
                         </div>
-                        <div :class="$style.field">
+                        <div v-if="isRoutingEnabled" :class="$style.field">
                             <BricksInput
                                 :label="t('bricks.publish.subdomain')"
                                 :value="subdomain"

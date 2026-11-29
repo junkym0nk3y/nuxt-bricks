@@ -44,6 +44,7 @@ vi.mock('vue-i18n', () => ({
 
 import { usePublishPageActions } from '../../src/runtime/modules/builder/publish/composables/usePublishPageActions';
 import { usePublishStore } from '../../src/runtime/modules/builder/publish/stores/publish';
+import { writePageAccessInList } from '../../src/runtime/modules/builder/publish/utils/pagesListWrite';
 
 const buildPage = createPageBuilder({ published: false });
 
@@ -117,6 +118,70 @@ describe('togglePublished: переключатель публикации ст�
 
         expect(current?.published).toBe(true);
         expect(current?.revision).toBe(5);
+    });
+
+    it('смена доступа, пока PATCH в воздухе, откат по отказу не отменяет', async () => {
+        const store = usePublishStore();
+        const page = buildPage({ id: 7, published: false });
+        seedLoadedPages(store, [page]);
+
+        // Присваивается синхронно в моке ниже — до первого использования
+        let failPatch!: (error: Error) => void;
+
+        apiFetcherMock.mockImplementationOnce(
+            () =>
+                new Promise((_, reject) => {
+                    failPatch = reject;
+                })
+        );
+
+        const { togglePublished } = usePublishPageActions({ onNotify: vi.fn() });
+
+        const pending = togglePublished(page, true);
+
+        // The access is no server record of the flag: the row it is written into stays the
+        // optimistic one, and the rollback of a refused toggle is still due
+        writePageAccessInList(store, 7, {
+            accessRestricted: true,
+            author: { id: 3, username: 'author', displayName: 'Author', role: 'editor' },
+            editors: [],
+        });
+
+        failPatch(new Error('500'));
+        await pending;
+
+        const current = store.getPageById(7);
+
+        expect(current?.published).toBe(false);
+        expect(current?.accessRestricted).toBe(true);
+    });
+
+    it('ответ, назвавший автора безавторной странице, приносит автора в строку списка', async () => {
+        const store = usePublishStore();
+        const authorless = buildPage({ id: 7, published: false });
+        const owned = buildPage({ id: 8, published: false, authorId: 3, accessRestricted: true });
+        seedLoadedPages(store, [authorless, owned]);
+
+        apiFetcherMock
+            .mockResolvedValueOnce({
+                ...authorless,
+                published: true,
+                authorId: 5,
+                authorName: 'Writer',
+                accessRestricted: false,
+                editorIds: [],
+            })
+            // Built before the author closed the page: the access of the row stays
+            .mockResolvedValueOnce({ ...owned, published: true, accessRestricted: false });
+
+        const { togglePublished } = usePublishPageActions({ onNotify: vi.fn() });
+
+        await togglePublished(authorless, true);
+        await togglePublished(owned, true);
+
+        expect(store.getPageById(7)?.authorId).toBe(5);
+        expect(store.getPageById(7)?.authorName).toBe('Writer');
+        expect(store.getPageById(8)?.accessRestricted).toBe(true);
     });
 
     it('отказ возвращает прежнее значение и освобождает переключатель', async () => {

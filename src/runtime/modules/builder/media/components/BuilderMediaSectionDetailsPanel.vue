@@ -22,8 +22,9 @@
  * the contract of `BricksInput` holds no blur event, while `focusout` bubbles. The URL
  * field is `readonly` and not `disabled`: the address of a file is what people come
  * here to take away, and a disabled field does not show it (a dimming tone, a selection
- * out of reach). Deleting a file is a right of the administrator — an editor is refused
- * by the endpoint and has no button at all; the full-screen view stays with everyone.
+ * out of reach). Deleting a file is an editor's right, as uploading one is — a viewer is
+ * refused by the endpoint and has no button at all; the full-screen view stays with
+ * everyone.
  *
  * Decisions held by the style section: the preview holds the height of the mock-up,
  * because the proportion of a file is not known in advance and a panel without a frame
@@ -85,7 +86,7 @@ const emit = defineEmits<IMediaSectionDetailsPanelEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit } = useBuilderPermissions();
 /**
  * The drafts of the fields — the same composable the meta panel of the modal uses: an
  * edit is sent when focus leaves, and unsaved typing outlives the updates of the
@@ -324,7 +325,7 @@ function handleClose(): void {
             </BricksButton>
 
             <BricksIconButton
-                v-if="canDelete"
+                v-if="canEdit"
                 icon="ta:outline-trash"
                 :label="t('bricks.common.delete')"
                 danger

@@ -98,9 +98,10 @@ export interface IUsePublishMediaSurfaceOptions {
  */
 export interface IUsePublishMediaSurfaceReturn {
     /**
-     * The active category of the track. Lives here rather than in the section
-     * because it decides the category of the files being uploaded, while the upload
-     * button stands in the header of the dashboard — that is, outside the section.
+     * The open folder of the library: a slug, or the root value. Lives here rather
+     * than in the section because it decides the folder of the files being uploaded,
+     * while the upload button stands in the header of the dashboard and the folder list
+     * in its rail — that is, outside the section.
      */
     categoryFilter: Ref<string>;
     /** The image size ceiling from the module config — the hint of the upload */
@@ -121,8 +122,11 @@ export interface IUsePublishMediaSurfaceReturn {
     previewItem: Ref<IMediaItem | null>;
     /** The number of files for the rail counter; `null` — the list was never read */
     mediaCount: ComputedRef<number | null>;
-    isDeleteConfirmOpen: Ref<boolean>;
-    isDeleting: Ref<boolean>;
+    /**
+     * The trash is open in place of the library. Lives here along with the open folder:
+     * the rail item of the section leads out of the trash the way it leads out of a folder.
+     */
+    isTrashOpen: Ref<boolean>;
     /** Reads the file list unless a trustworthy snapshot is in already */
     ensureMedia: () => Promise<void>;
     uploadFiles: (files: File[]) => Promise<void>;
@@ -130,13 +134,18 @@ export interface IUsePublishMediaSurfaceReturn {
     selectItem: (item: IMediaItem) => void;
     closeDetails: () => void;
     openPreview: (item: IMediaItem) => void;
+    /** Opens the selected file full screen — the action of the details panel */
+    previewSelected: () => void;
     closePreview: () => void;
+    /** Opens a folder (a slug) or the root (the root value), leaving the trash */
+    openFolder: (folder: string) => void;
+    /** Opens or closes the trash; opening it closes the details panel */
+    setTrashOpen: (value: boolean) => void;
     updateMeta: (meta: IMediaUpdateMetaRequest) => Promise<void>;
     updateCategory: (category: string | null) => Promise<void>;
-    requestDelete: () => void;
-    closeDeleteConfirm: () => void;
-    confirmDelete: () => Promise<void>;
-    /** Resets the filter, the search-independent state and the upload parameters */
+    /** Moves the selected file to the trash; the toast offers to take it back */
+    trashSelected: () => Promise<void>;
+    /** Resets the filter, the trash, the search-independent state and the upload parameters */
     resetSurface: () => void;
 }
 // #endregion
@@ -421,6 +430,13 @@ export interface IUsePublishSchemaImportOptions {
     isTargetSelected?: (pageId: string | number) => boolean;
 }
 
+/** A schema that went through the image resolver, with the outcome of the comparison */
+export interface IResolvedImportedSchema {
+    schema: IBricksSchema;
+    /** The media library did not answer, so the URLs of the file were not compared */
+    isComparisonSkipped: boolean;
+}
+
 /**
  * The return value of `usePublishSchemaImport`.
  */
@@ -442,6 +458,13 @@ export interface IUsePublishSchemaImportReturn {
      * `null` — the import was canceled or displaced; the caller creates no page.
      */
     resolveSchemaForCreate: (schema: IBricksSchema) => Promise<IBricksSchema | null>;
+    /**
+     * Runs a schema through the image resolver for the canvas of the editor, which owns
+     * the outcome toast: the flag of a skipped comparison comes back instead of a toast,
+     * since the success message of the caller would overwrite it at once.
+     * `null` — the import was refused as busy, canceled or displaced.
+     */
+    resolveSchemaForCanvas: (schema: IBricksSchema) => Promise<IResolvedImportedSchema | null>;
     /**
      * Puts the operation out: a change of the selected page, the panel closing, an
      * unmount.

@@ -1,6 +1,7 @@
 // #region Imports
 // Types
 import type { IPublishedPage } from '../../../common/types/bricks-api';
+import type { IBricksSchema } from '../../../common/types/brick';
 import type { IBricksPageAddress } from '../../../common/types/pageAddress';
 import type { IBuilderDraftSnapshot } from '../../publish/types/builderDrafts';
 import type {
@@ -10,7 +11,7 @@ import type {
 
 // Utils
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
-import { serializeSchema } from '../../core/utils/history';
+import { isSnapshotEqual } from '../../publish/utils/draftSnapshots';
 import { removeBuilderDraft } from '../../publish/utils/draftStorage';
 
 // Vue
@@ -70,13 +71,33 @@ export function useBuilderSessionSnapshot(
     }
 
     /**
+     * Builds a snapshot out of a schema and a copy of the publish settings.
+     *
+     * The form is copied: a snapshot holding the live object of the store changes along
+     * with every write into a field of it, and the saved state would follow the unsaved
+     * one.
+     *
+     * @param schema - The schema of the snapshot.
+     * @returns The snapshot.
+     */
+    function buildSnapshot(schema: IBricksSchema): IBuilderDraftSnapshot {
+        return {
+            schema,
+            formState: { ...publishStore.currentFormState },
+        };
+    }
+
+    /**
      * Builds the current snapshot out of the canvas store and the publish settings.
+     *
+     * The canvas is exported with its meta: the navigation menu lives there, and a
+     * snapshot of the components alone dropped the menu on a restored draft — the next
+     * save erased it on the server.
+     *
+     * @returns The snapshot of the canvas as it stands.
      */
     function buildCurrentSnapshot(): IBuilderDraftSnapshot {
-        return {
-            schema: serializeSchema(componentsStore.components),
-            formState: publishStore.currentFormState,
-        };
+        return buildSnapshot(componentsStore.exportSchema());
     }
 
     /**
@@ -100,8 +121,8 @@ export function useBuilderSessionSnapshot(
     }
 
     /**
-     * Commits the current state as the saved one: a new `savedSnapshot` and the
-     * removal of the draft under the current session key. The single point of the
+     * Commits the saved state: a new `savedSnapshot` and the removal of the draft under
+     * the current session key, unless the canvas has moved on since. The single point of the
      * commit, called by both writing paths
      * (`useBuilderPageWrite.submitPageWithPublishState` and `switchToSavedPage`).
      *
@@ -113,15 +134,27 @@ export function useBuilderSessionSnapshot(
      * that both paths stand would bring exactly that defect back, which is why the
      * token is checked here rather than at the caller.
      *
+     * The schema of the snapshot is the one the request carried rather than the canvas
+     * as of now: the canvas stays editable while the request flies and while the
+     * session moves onto the saved address, and an edit or a schema import landing in
+     * that time was declared saved — its draft removed, the edit lost on a reload.
+     *
      * @param capturedToken - The session token taken at the start of the save.
+     * @param savedSchema - The schema the save sent to the server.
      */
-    function commitSavedSnapshot(capturedToken: number): void {
+    function commitSavedSnapshot(capturedToken: number, savedSchema: IBricksSchema): void {
         if (!sessionToken.isCurrent(capturedToken)) {
             return;
         }
 
-        savedSnapshot.value = buildCurrentSnapshot();
-        discardDraft(sessionAddress.value);
+        savedSnapshot.value = buildSnapshot(savedSchema);
+
+        // An edit made while the request flew is newer than the save, and its draft is
+        // the only record of it: the autosave watches the canvas and the form rather
+        // than the snapshot, so a removed draft would not come back before the next edit
+        if (isSnapshotEqual(buildCurrentSnapshot(), savedSnapshot.value)) {
+            discardDraft(sessionAddress.value);
+        }
 
         // Right here the session takes on the identity of the saved page: both writes
         // have put the store into edit mode by this moment, and the first save of a
@@ -141,13 +174,17 @@ export function useBuilderSessionSnapshot(
      *
      * @param page - The normalized page of the copy (`id` and the address are
      * mandatory).
+     * @param savedSchema - The schema the copy was saved with.
      */
-    async function switchToSavedPage(page: IPublishedPage): Promise<void> {
+    async function switchToSavedPage(
+        page: IPublishedPage,
+        savedSchema: IBricksSchema
+    ): Promise<void> {
         const startedIn = sessionToken.capture();
 
         publishStore.startEditingPage(page.id);
         await renameSession(toPageAddress(page.pagename, page.urlPrefix));
-        commitSavedSnapshot(startedIn);
+        commitSavedSnapshot(startedIn, savedSchema);
     }
 
     return {

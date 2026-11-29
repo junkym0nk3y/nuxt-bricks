@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * @description The media library as a modal: the header with the search and the upload,
- * the track of categories, the grid, the footer with the meta panel of the selected file,
- * and the full-screen preview over all of it.
+ * the toolbar with the crumbs of the folders, the grid, the footer with the meta panel of
+ * the selected file, and the full-screen preview over all of it.
  *
  * The modal is where picking a file is a step inside some other work — the sidebar of the
  * builder, the OG image of a page. The manager of the dashboard is a section of its own,
@@ -12,21 +12,23 @@
  * The summary of the library and the drag hint share one line of the subtitle: the hint
  * has to be visible at all times, the permanent upload zone that used to announce itself
  * being gone. Uploading is a write, so its controls go to a role that has one. The
- * counters, the filtered list and the actions over the categories come out of
- * `useMediaGallerySurface` — the model shared with `TheBuilderMediaSection`.
+ * folders, the filtered list and the actions over the folders come out of
+ * `useMediaGallerySurface` — the model shared with `TheBuilderMediaSection`; as there,
+ * folders are entered through the cards and left through the crumbs.
  *
  * A picker offers only the files its caller can put to use (`pickFilter`): a picture or a
  * video for an image property, a document for a file property, anything for a link in
- * text. Within what is offered, the kind select narrows the grid further; it is drawn
- * only when more than one kind is on offer.
+ * text.
  *
- * The content of the grid is swapped with a dissolve: switching a category used to
+ * The content of the view is swapped with a dissolve: switching a folder used to
  * replace the grid instantly, and against a layout that did not move (six tiles before,
  * six after) there was no seeing that the list had been refreshed at all. The key is the
- * category and the kind, without the search query: on the query the grid would be
- * rebuilt letter by letter and would blink at every keystroke. The drop target covers
- * the grid alone: the row of filters has to stay visible, it being what tells which
- * category the files will go into.
+ * folder and the look, without the search query: on the query the grid would be rebuilt
+ * letter by letter and would blink at every keystroke. Nor is the order in it: the tiles
+ * are reordered in place, and a rebuild of the view took down the field of a new folder
+ * with the caption typed into it. The drop target covers
+ * the view alone: the crumbs have to stay visible, they being what tells which folder
+ * the files will go into.
  *
  * Decisions held by the style section: the area of the grid is the positioning container
  * of the drop target, so it stretches over the grid's place rather than over the whole
@@ -50,13 +52,9 @@ import type { IMediaGalleryProps, IMediaGalleryEmits, TMediaNotifyVariant } from
 // Utils
 import { ALL_MEDIA_CATEGORIES_FILTER } from '../../../common/constants/mediaCategories';
 import { DEFAULT_MEDIA_OPTIMIZATION } from '../../../common/constants/mediaOptimization';
-import {
-    MEDIA_PICK_FILTER_ANY,
-    MEDIA_PICK_FILTER_VISUAL,
-} from '../../../common/constants/mediaDocuments';
+import { MEDIA_PICK_FILTER_VISUAL } from '../../../common/constants/mediaDocuments';
 import { getBricksErrorMessage } from '../../../common/utils/main';
 import { formatFileSize } from '../utils/formatFileSize';
-import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
 
 // Vue
 import { ref, computed, watch, onMounted } from 'vue';
@@ -70,7 +68,7 @@ import { useMediaCategoriesStore } from '../stores/mediaCategories';
 import { useMediaUpload } from '../composables/useMediaUpload';
 import { useMediaGalleryFileDrop } from '../composables/useMediaGalleryFileDrop';
 import { useMediaGallerySurface } from '../composables/useMediaGallerySurface';
-import { useMediaKindFilter } from '../composables/useMediaKindFilter';
+import { useMediaItemTrash } from '../composables/useMediaItemTrash';
 import { useBuilderPermissions } from '../../core/composables/useBuilderPermissions';
 
 // Components
@@ -78,14 +76,14 @@ import BricksButton from '../../../ui/base/button/BricksButton.vue';
 import BricksModal from '../../../ui/base/modal/BricksModal.vue';
 import BricksModalHeader from '../../../ui/base/modal/BricksModalHeader.vue';
 import BricksToast from '../../../ui/feedback/BricksToast.vue';
-import BricksConfirmModal from '../../../ui/feedback/BricksConfirmModal.vue';
 import BricksSearchInput from '../../../ui/inputs/BricksSearchInput.vue';
-import BricksSelect from '../../../ui/inputs/BricksSelect.vue';
 import BricksEmptyState from '../../../ui/feedback/BricksEmptyState.vue';
-import BuilderMediaGalleryFilters from './BuilderMediaGalleryFilters.vue';
+import BuilderMediaGalleryBrowser from './BuilderMediaGalleryBrowser.vue';
 import BuilderMediaGalleryUploadControls from './BuilderMediaGalleryUploadControls.vue';
 import BuilderMediaGalleryDropOverlay from './BuilderMediaGalleryDropOverlay.vue';
-import BuilderMediaGalleryGrid from './BuilderMediaGalleryGrid.vue';
+import BuilderMediaGalleryFolderDeleteModal from './BuilderMediaGalleryFolderDeleteModal.vue';
+import BuilderMediaGalleryFolderDescription from './BuilderMediaGalleryFolderDescription.vue';
+import BuilderMediaGalleryToolbar from './BuilderMediaGalleryToolbar.vue';
 import BuilderMediaGalleryMetaPanel from './BuilderMediaGalleryMetaPanel.vue';
 import BuilderMediaGalleryPreviewLightbox from './BuilderMediaGalleryPreviewLightbox.vue';
 // #endregion
@@ -105,16 +103,24 @@ const emit = defineEmits<IMediaGalleryEmits>();
 const { t } = useI18n();
 const mediaStore = useMediaStore();
 const categoriesStore = useMediaCategoriesStore();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit } = useBuilderPermissions();
 const selectedItemId = ref<number | null>(null);
 const categoryFilter = ref<string>(ALL_MEDIA_CATEGORIES_FILTER);
 const searchQuery = ref('');
 const previewItem = ref<IMediaItem | null>(null);
-const isDeleteConfirmOpen = ref(false);
-const isDeleting = ref(false);
 const toastVisible = ref(false);
 const toastMessage = ref('');
 const toastVariant = ref<TMediaNotifyVariant>('error');
+/** The "Undo" of a deleted file: the caption and the handler; empty — a plain toast */
+const toastActionLabel = ref('');
+const toastAction = ref<(() => void) | null>(null);
+const toastDuration = ref<number | undefined>(undefined);
+/**
+ * Remounts the toast for every new message: reka restarts the timer only when the visibility
+ * or the duration changes, so a second deletion made while the first toast was up got the
+ * remaining seconds of the first one to take its file back
+ */
+const toastKey = ref(0);
 const uploadControlsRef = ref<InstanceType<typeof BuilderMediaGalleryUploadControls> | null>(null);
 
 /**
@@ -153,52 +159,71 @@ const {
     resetFileDrop,
 } = useMediaGalleryFileDrop({ onFiles: handleUpload });
 
-const {
-    kindFilter,
-    kindOptions,
-    kindFacets,
-    selectedKind,
-    hasKindChoice,
-    handleKindChange,
-    resetKindFilter,
-} = useMediaKindFilter({ kinds: () => (resolvePickFilter() ?? MEDIA_PICK_FILTER_ANY).kinds });
+const { moveToTrash } = useMediaItemTrash({
+    onError: showToast,
+    onRestored: (message: string) => showToast(message, 'success'),
+    onTrashed: (offer) => {
+        showToast(offer.message, 'success');
+        toastActionLabel.value = offer.actionLabel;
+        toastAction.value = offer.undo;
+        toastDuration.value = offer.duration;
+    },
+});
 
 /**
- * The model shared with the "Media" section of the dashboard: the counters of the
- * track, the filtered list and the actions over the categories. The filters and the
- * search string stay local to the modal — it drops them on every opening, and the
- * section must not feel that.
+ * The model shared with the "Media" section of the dashboard: the folders, the filtered
+ * list and the actions over the folders. The open folder and the search string stay
+ * local to the modal — it drops them on every opening, and the section must not feel
+ * that.
  */
 const {
     mediaItems,
-    offeredItems,
     isUploading,
     hasItems,
     hasLibrarySnapshot,
-    categoryCounts,
+    visibleFolders,
+    currentFolder,
+    currentFolderHoldsFiles,
+    isSearching,
     totalSize,
     filteredMediaItems,
-    hasFilteredItems,
+    showBrowser,
+    view,
+    setView,
+    sort,
+    setSort,
+    isFolderCreateOpen,
+    handleOpenFolder,
+    handleOpenRoot,
+    handleRequestFolderCreate,
+    handleCancelFolderCreate,
+    handleCreateFolder,
+    handleMoveItem,
     categories,
     isCreatingCategory,
     categoryPendingDeletion,
     isDeletingCategory,
-    deleteCategoryTitle,
-    deleteCategoryDescription,
-    handleCreateCategory,
+    categoryPendingDeletionLabel,
+    categoryPendingDeletionCount,
     handleRequestCategoryDelete,
     handleCloseCategoryDelete,
     handleConfirmCategoryDelete,
+    categoryPendingRename,
+    isRenamingCategory,
+    handleRequestCategoryRename,
+    handleCancelCategoryRename,
+    handleRenameCategory,
     resetCategoryActions,
 } = useMediaGallerySurface({
     categoryFilter: () => categoryFilter.value,
-    kindFilter: () => kindFilter.value,
     pickFilter: resolvePickFilter,
     searchQuery: () => searchQuery.value,
-    onCategoryFilterReset: () => {
-        categoryFilter.value = ALL_MEDIA_CATEGORIES_FILTER;
+    onOpenFolder: (folder: string) => {
+        categoryFilter.value = folder;
     },
     onError: showToast,
+    // No trash view here: the outcome is a plain toast, without the offer to open it
+    onFolderDeleted: (notice) => showToast(notice.message, 'success'),
 });
 // #endregion
 
@@ -255,9 +280,8 @@ async function loadGalleryData(): Promise<void> {
         );
     }
 
-    // A refusal of the categories does not cancel the gallery: the files are visible
-    // without the row of tabs too, so this is a toast and not an error of the whole
-    // modal
+    // A refusal of the folders does not cancel the gallery: the root then shows every
+    // file, so this is a toast and not an error of the whole modal
     if (categoriesResult.status === 'rejected') {
         showToast(
             getBricksErrorMessage(categoriesResult.reason, t('bricks.media.categoryLoadFailed'))
@@ -278,17 +302,19 @@ function handleClose(): void {
 function showToast(message: string, variant: TMediaNotifyVariant = 'error'): void {
     toastMessage.value = message;
     toastVariant.value = variant;
+    toastActionLabel.value = '';
+    toastAction.value = null;
+    toastDuration.value = undefined;
+    toastKey.value += 1;
     toastVisible.value = true;
 }
 
-/**
- * Returns the category for an upload, out of the active filter.
- *
- * There is no target for uploading "into the common list" any more: under the "All"
- * filter a file is stored with no category and is seen in that same "All" only.
- *
- * @returns The category of the file being stored, or null.
- */
+/** Runs the action of the toast — the "Undo" of a deleted file */
+function handleToastAction(): void {
+    toastAction.value?.();
+}
+
+/** Returns the folder of an upload — the open one; at the root, no category (null) */
 function resolveUploadCategory(): string | null {
     return categoryFilter.value !== ALL_MEDIA_CATEGORIES_FILTER ? categoryFilter.value : null;
 }
@@ -346,15 +372,9 @@ function handleInsert(): void {
     handleClose();
 }
 
-/**
- * Drops the filter and the search. The empty result needs it: without it, getting out
- * of that result means finding and pressing the active tab, and with a category picked
- * alongside a typed query that takes two actions.
- */
+/** Drops the search of an empty result; the folder is a place, it stays */
 function handleResetFilter(): void {
-    categoryFilter.value = ALL_MEDIA_CATEGORIES_FILTER;
     searchQuery.value = '';
-    resetKindFilter();
 }
 
 /** Saves the changed metadata of the selected item; a refusal becomes a toast */
@@ -373,68 +393,31 @@ async function handleUpdateMeta(meta: IMediaUpdateMetaRequest): Promise<void> {
 }
 
 /**
- * Updates the category of the selected item; a refusal becomes a toast. null takes the
- * category off the file.
- *
- * The refusal has to be handled right here: without the await, the rejection of the
- * store would go into a promise nobody handles.
+ * Moves the selected item into another folder; null takes it to the root. The same
+ * queue as a drag of the file, and a refusal becomes a toast there.
  *
  * @param category - The new category of the file, or null.
  */
 async function handleUpdateCategory(category: string | null): Promise<void> {
     const item = selectedItem.value;
 
-    if (!item || !canEdit.value) {
+    if (!item) {
         return;
     }
 
-    try {
-        await mediaStore.updateItemCategory(item.id, category);
-    } catch (error: unknown) {
-        showToast(getBricksErrorMessage(error, t('bricks.media.updateCategoryFailed')));
-    }
-}
-
-/** Opens the deletion confirmation modal */
-function handleRemoveItem(): void {
-    if (!selectedItemId.value) {
-        return;
-    }
-    isDeleteConfirmOpen.value = true;
+    await handleMoveItem(item.id, category ?? ALL_MEDIA_CATEGORIES_FILTER);
 }
 
 /**
- * Confirms the deletion of the selected item.
- *
- * A definite refusal of the server leaves the confirmation open — the item is where it
- * was, a repeat is safe and right at hand. A break by the waiting ceiling closes it: the
- * outcome is unknown, the file may well have been deleted, and a repeat would then answer
- * 404 — the message about that asks outright to refresh the data first, and the store is
- * already rereading the list on its own.
+ * Moves the selected file to the trash, with no confirmation: the toast offers to take it
+ * back. The meta panel closes — its file has left the library.
  */
-async function handleConfirmDelete(): Promise<void> {
-    if (!selectedItemId.value || !canDelete.value) {
-        return;
-    }
-    isDeleting.value = true;
-    try {
-        await mediaStore.removeItem(selectedItemId.value);
+async function handleRemoveItem(): Promise<void> {
+    const id = selectedItemId.value;
+
+    if (id !== null && (await moveToTrash(id))) {
         selectedItemId.value = null;
-        isDeleteConfirmOpen.value = false;
-    } catch (error: unknown) {
-        showToast(getBricksErrorMessage(error, t('bricks.media.deleteFailed')));
-
-        if (isRequestTimeoutError(error)) {
-            isDeleteConfirmOpen.value = false;
-        }
-    } finally {
-        isDeleting.value = false;
     }
-}
-
-/** Closes the deletion confirmation modal */
-function handleCloseDeleteConfirm(): void {
-    isDeleteConfirmOpen.value = false;
 }
 
 /** Opens the full-screen preview of an image */
@@ -477,7 +460,6 @@ watch(
             selectedItemId.value = null;
             categoryFilter.value = ALL_MEDIA_CATEGORIES_FILTER;
             searchQuery.value = '';
-            resetKindFilter();
             uploadOptimization.value = { ...defaultOptimization };
             loadGalleryData();
             return;
@@ -489,8 +471,8 @@ watch(
         // the session is what puts the gallery out. The lightbox lives inside the modal
         // and unmounts on its own, but its `previewItem` would otherwise surface at the
         // next opening
-        isDeleteConfirmOpen.value = false;
         resetCategoryActions();
+        handleCancelFolderCreate();
         previewItem.value = null;
         resetFileDrop();
     }
@@ -544,42 +526,55 @@ watch(
             </BricksModalHeader>
 
             <div :class="[$style.content, 'bricks-scrollbox']">
-                <BuilderMediaGalleryFilters
-                    v-model:category-filter="categoryFilter"
-                    :categories="categories"
-                    :category-counts="categoryCounts"
-                    :total-count="hasLibrarySnapshot ? offeredItems.length : null"
-                    :is-creating-category="isCreatingCategory"
-                    @create-category="handleCreateCategory"
-                    @delete-category="handleRequestCategoryDelete"
-                >
-                    <template v-if="hasKindChoice" #filters>
-                        <BricksSelect
-                            :value="selectedKind"
-                            :specs="kindOptions"
-                            :facets="kindFacets"
-                            :aria-label="t('bricks.media.kindFilter.label')"
-                            @update:value="handleKindChange"
-                        />
-                    </template>
-                </BuilderMediaGalleryFilters>
+                <BuilderMediaGalleryToolbar
+                    :current-folder="currentFolder"
+                    :is-searching="isSearching"
+                    :view="view"
+                    :sort="sort"
+                    @open-root="handleOpenRoot"
+                    @move-item="handleMoveItem"
+                    @update:view="setView"
+                    @update:sort="setSort"
+                    @request-folder-create="handleRequestFolderCreate"
+                />
+
+                <BuilderMediaGalleryFolderDescription
+                    v-if="currentFolder"
+                    :folder="currentFolder"
+                    @error="showToast"
+                />
 
                 <div :class="$style.gridArea">
                     <Transition mode="out-in" name="bricks-fade-fast">
-                        <BuilderMediaGalleryGrid
-                            v-if="hasFilteredItems || isUploading"
-                            :key="`${categoryFilter}:${selectedKind}`"
+                        <BuilderMediaGalleryBrowser
+                            v-if="showBrowser"
+                            :key="`${categoryFilter}:${view}:${isSearching}`"
+                            :view="view"
                             :items="filteredMediaItems"
+                            :folders="visibleFolders"
+                            :categories="categories"
                             :selected-item-id="selectedItemId"
                             :show-skeleton="isUploading"
-                            :show-upload-tile="!searchQuery"
+                            :upload-folder-label="currentFolder?.label ?? null"
+                            :is-folder-create-open="isFolderCreateOpen"
+                            :is-creating-folder="isCreatingCategory"
+                            :renaming-folder-slug="categoryPendingRename"
+                            :is-renaming-folder="isRenamingCategory"
                             @select="handleSelectItem"
                             @preview="handleOpenPreview"
                             @upload="handleUploadRequest"
+                            @open-folder="handleOpenFolder"
+                            @delete-folder="handleRequestCategoryDelete"
+                            @move-item="handleMoveItem"
+                            @create-folder="handleCreateFolder"
+                            @cancel-folder-create="handleCancelFolderCreate"
+                            @rename-folder="handleRequestCategoryRename"
+                            @submit-folder-rename="handleRenameCategory"
+                            @cancel-folder-rename="handleCancelCategoryRename"
                         />
 
                         <BricksEmptyState
-                            v-else-if="hasItems"
+                            v-else-if="isSearching && hasItems"
                             :class="$style.emptyState"
                             icon="ta:outline-filter"
                             :title="t('bricks.media.emptyFiltered')"
@@ -588,6 +583,22 @@ watch(
                                 {{ t('bricks.media.resetFilter') }}
                             </BricksButton>
                         </BricksEmptyState>
+
+                        <BricksEmptyState
+                            v-else-if="currentFolder && currentFolderHoldsFiles"
+                            :class="$style.emptyState"
+                            icon="ta:outline-folder"
+                            :title="t('bricks.media.emptyFolderNothingToPick')"
+                            :description="canEdit ? t('bricks.media.emptyFolderHint') : ''"
+                        />
+
+                        <BricksEmptyState
+                            v-else-if="currentFolder"
+                            :class="$style.emptyState"
+                            icon="ta:outline-folder"
+                            :title="t('bricks.media.emptyFolder')"
+                            :description="canEdit ? t('bricks.media.emptyFolderHint') : ''"
+                        />
 
                         <BricksEmptyState
                             v-else
@@ -606,6 +617,7 @@ watch(
                             :max-video-size-mb="maxVideoSizeMb"
                             :max-document-size-mb="maxDocumentSizeMb"
                             :optimization="uploadOptimization"
+                            :folder-label="currentFolder?.label ?? null"
                         />
                     </Transition>
                 </div>
@@ -629,26 +641,21 @@ watch(
         <BuilderMediaGalleryPreviewLightbox :item="previewItem" @close="handleClosePreview" />
     </BricksModal>
 
-    <BricksToast v-model:visible="toastVisible" :message="toastMessage" :variant="toastVariant" />
-
-    <BricksConfirmModal
-        :is-open="isDeleteConfirmOpen"
-        :title="t('bricks.media.deleteImageTitle')"
-        :description="t('bricks.media.deleteImageDescription')"
-        :confirm-text="t('bricks.common.delete')"
-        confirm-variant="danger"
-        :is-loading="isDeleting"
-        @confirm="handleConfirmDelete"
-        @close="handleCloseDeleteConfirm"
+    <BricksToast
+        :key="toastKey"
+        v-model:visible="toastVisible"
+        :message="toastMessage"
+        :variant="toastVariant"
+        :duration="toastDuration"
+        :action-label="toastActionLabel"
+        @action="handleToastAction"
     />
 
-    <BricksConfirmModal
+    <BuilderMediaGalleryFolderDeleteModal
         :is-open="categoryPendingDeletion !== null"
-        :title="deleteCategoryTitle"
-        :description="deleteCategoryDescription"
-        :confirm-text="t('bricks.common.delete')"
-        confirm-variant="danger"
-        :is-loading="isDeletingCategory"
+        :folder-label="categoryPendingDeletionLabel"
+        :file-count="categoryPendingDeletionCount"
+        :is-deleting="isDeletingCategory"
         @confirm="handleConfirmCategoryDelete"
         @close="handleCloseCategoryDelete"
     />

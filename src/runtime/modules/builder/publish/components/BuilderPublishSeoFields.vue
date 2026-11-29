@@ -15,9 +15,10 @@
  * 0.2rem bottom margin adds up with the 0.6rem gap of the column to the 0.8rem the kit
  * fields indent their label by.
  *
- * The page code lives here too, as a section of its own under the SEO fields: it is
- * edited next to them in both hosts, and a separate component would only repeat the
- * same props-and-emits plumbing twice.
+ * The noindex flag explains itself in a tooltip on an info glyph next to it, the way a
+ * block property does, rather than in a paragraph under the checkbox. The page code is a
+ * section of its own (`BuilderPublishPageCodeFields`): the hosts put it at the bottom of
+ * the settings.
  */
 
 // #region Imports
@@ -31,8 +32,6 @@ import { parseKeywords, serializeKeywords } from '../utils/keywords';
 import {
     DESCRIPTION_MAX_LENGTH,
     KEYWORDS_MAX_LENGTH,
-    PAGE_CODE_MAX_LENGTH,
-    PAGE_CODE_PLACEHOLDER,
     PAGENAME_MAX_LENGTH,
     TITLE_MAX_LENGTH,
 } from '../../../common/constants/publish';
@@ -46,7 +45,8 @@ import BricksInput from '../../../ui/inputs/BricksInput.vue';
 import BricksTextarea from '../../../ui/inputs/BricksTextarea.vue';
 import BricksTagsEditor from '../../../ui/inputs/BricksTagsEditor.vue';
 import BricksCheckbox from '../../../ui/base/checkbox/BricksCheckbox.vue';
-import BricksFieldHint from '../../../ui/inputs/BricksFieldHint.vue';
+import BricksTooltip from '../../../ui/base/tooltip/BricksTooltip.vue';
+import BricksTooltipHint from '../../../ui/base/tooltip/BricksTooltipHint.vue';
 // #endregion
 
 // #region Props
@@ -147,7 +147,7 @@ function handleKeywordsChange(tags: string[]): void {
             />
         </div>
 
-        <div :class="$style.field">
+        <div :class="$style.noindexRow">
             <BricksCheckbox
                 :value="props.noindex"
                 :label="t('bricks.publish.seo.noindexLabel')"
@@ -155,41 +155,22 @@ function handleKeywordsChange(tags: string[]): void {
                 :disabled="props.disabled"
                 @update:value="(val: boolean) => emit('update:noindex', val)"
             />
-            <BricksFieldHint>{{ t('bricks.publish.seo.noindexHint') }}</BricksFieldHint>
-        </div>
 
-        <span :class="$style.sectionLabel">{{ t('bricks.publish.code.sectionLabel') }}</span>
+            <BricksTooltip>
+                <template #activator>
+                    <span
+                        :class="$style.infoIcon"
+                        tabindex="0"
+                        :aria-label="t('bricks.publish.seo.noindexHint')"
+                    >
+                        <BricksIcon icon="ta:outline-info-circle" />
+                    </span>
+                </template>
 
-        <BricksFieldHint>{{ t('bricks.publish.code.hint') }}</BricksFieldHint>
-
-        <div :class="$style.field">
-            <BricksTextarea
-                :class="$style.code"
-                spellcheck="false"
-                :label="t('bricks.publish.code.headLabel')"
-                :value="props.headCode"
-                :max-length="PAGE_CODE_MAX_LENGTH"
-                :rows="4"
-                :placeholder="PAGE_CODE_PLACEHOLDER"
-                :disabled="props.disabled"
-                :error-message="props.errors.headCode"
-                @update:value="(val: string) => emit('update:headCode', val)"
-            />
-        </div>
-
-        <div :class="$style.field">
-            <BricksTextarea
-                :class="$style.code"
-                spellcheck="false"
-                :label="t('bricks.publish.code.bodyEndLabel')"
-                :value="props.bodyEndCode"
-                :max-length="PAGE_CODE_MAX_LENGTH"
-                :rows="4"
-                :placeholder="PAGE_CODE_PLACEHOLDER"
-                :disabled="props.disabled"
-                :error-message="props.errors.bodyEndCode"
-                @update:value="(val: string) => emit('update:bodyEndCode', val)"
-            />
+                <template #default>
+                    <BricksTooltipHint :text="t('bricks.publish.seo.noindexHint')" />
+                </template>
+            </BricksTooltip>
         </div>
     </div>
 </template>
@@ -236,10 +217,23 @@ function handleKeywordsChange(tags: string[]): void {
     color: var(--bricks-base-500);
 }
 
-.code {
-    textarea {
-        font-family: var(--bricks-font-family-mono);
-        font-size: 1.2rem;
+.noindexRow {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.infoIcon {
+    display: flex;
+    align-items: center;
+    font-size: 1.6rem;
+    color: var(--bricks-base-400);
+    transition: color var(--bricks-default-transition);
+    cursor: help;
+
+    &:hover,
+    &:focus-visible {
+        color: var(--bricks-base-700);
     }
 }
 </style>

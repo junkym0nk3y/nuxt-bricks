@@ -10,7 +10,7 @@ import { useHistoryStore } from '../history';
 import { useNavigationStore } from '../navigation';
 import type { IComponentsSchemaActions, IComponentsStore } from '../types';
 import { normalizeDeviceVisibility } from '../../../../common/utils/bricks/deviceVisibility';
-import { scheduleHistorySave } from './historyDebounce';
+import { cancelHistorySave, flushHistorySave, scheduleHistorySave } from './historyDebounce';
 
 /**
  * Collects the meta the schema carries out of the navigation store.
@@ -114,18 +114,32 @@ export const schemaActions: IComponentsSchemaActions = {
     },
 
     /**
-     * Captures the current state of the schema into the history.
+     * Captures the current state of the schema into the history. The capture already holds
+     * an edit still waiting for its entry, so the waiting entry is dropped.
      */
     saveToHistory(this: IComponentsStore) {
+        cancelHistorySave(this);
+
         const historyStore = useHistoryStore();
         const schema = serializeSchema(this.components, collectSchemaMeta());
         historyStore.capture(schema);
     },
 
     /**
-     * Undo: restores the previous schema from the history.
+     * Captures the history entry an edit of a prop is still waiting for, if any
+     * (`flushHistorySave`).
+     */
+    flushPendingHistory(this: IComponentsStore) {
+        flushHistorySave(this);
+    },
+
+    /**
+     * Undo: restores the previous schema from the history. An edit still waiting for its
+     * entry is captured first — that edit is what gets undone.
      */
     undo(this: IComponentsStore) {
+        flushHistorySave(this);
+
         const historyStore = useHistoryStore();
         const schema = historyStore.undo();
         if (schema) {
@@ -134,9 +148,12 @@ export const schemaActions: IComponentsSchemaActions = {
     },
 
     /**
-     * Redo: applies the schema it gets back to the current state.
+     * Redo: applies the schema it gets back to the current state. An edit still waiting
+     * for its entry is captured first, and like any new entry it cuts the redo branch off.
      */
     redo(this: IComponentsStore) {
+        flushHistorySave(this);
+
         const historyStore = useHistoryStore();
         const schema = historyStore.redo();
         if (schema) {
@@ -162,6 +179,9 @@ export const schemaActions: IComponentsSchemaActions = {
         if (removedKeys.size === 0) {
             return;
         }
+
+        // Captured before the rewrite so the rewrite covers it too
+        flushHistorySave(this);
 
         const historyStore = useHistoryStore();
 
@@ -206,6 +226,12 @@ export const schemaActions: IComponentsSchemaActions = {
         }
 
         if (options?.resetHistory) {
+            // The entry of the former canvas has no history left to land in. Fired over
+            // the new one, it would read as the first edit there and take a draft offer
+            // down. The draft of the former page does not need it: the move flushes the
+            // canvas as it stands (`useBuilderDraftPersistence`)
+            cancelHistorySave(this);
+
             const historyStore = useHistoryStore();
             historyStore.reset();
             historyStore.capture(serializeSchema(this.components, collectSchemaMeta()));

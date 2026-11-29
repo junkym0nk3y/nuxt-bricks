@@ -48,10 +48,15 @@ export interface IUsePublishDashboardSectionsReturn {
 }
 // #endregion
 
-export type TPublishPagesFilter = 'all' | 'published' | 'drafts';
+/**
+ * Segment of the page list. `mine` — the pages I am the author of or an editor on the
+ * list of; it exists only with accounts (the database mode).
+ */
+export type TPublishPagesFilter = 'all' | 'mine' | 'published' | 'drafts';
 
 export interface IPublishPagesFilterCounts {
     all: number;
+    mine: number;
     published: number;
     drafts: number;
 }
@@ -354,6 +359,8 @@ export interface IPublishDetailsPanelRoutingEmits {
 
 export interface IPublishDetailsPanelVersionsProps {
     page: TPublishedPageSummary;
+    /** The page is closed to this editor: a version can be looked at, not restored */
+    isReadOnly?: boolean;
 }
 
 export interface IPublishDetailsPanelVersionsEmits {
@@ -367,6 +374,8 @@ export interface IPublishDetailsPanelSchemaProps {
     isImporting: boolean;
     /** The meta form is being saved — a schema write is not started in that window */
     isSaving: boolean;
+    /** The page is closed to this editor: the schema can be exported, not imported */
+    isReadOnly?: boolean;
 }
 
 export interface IPublishDetailsPanelSchemaEmits {

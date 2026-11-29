@@ -14,7 +14,7 @@ import type { TBuilderDraftPrincipal } from '../../src/runtime/modules/builder/p
 import { vi } from 'vitest';
 
 // Vue
-import { computed, effectScope, onScopeDispose } from 'vue';
+import { computed, effectScope, onScopeDispose, unref } from 'vue';
 
 // Composables билдера (в spec-файлах их зависимости замоканы через vi.mock —
 // моки применяются и к импортам этого helper'а: module id общий)
@@ -157,7 +157,7 @@ export function mountBuilderContext(options: IBuilderContextOptions = {}): IBuil
     // Право правки по умолчанию есть: session-тесты писались до ролей и проверяют
     // поведение редактора. Роль без правки передаётся явно — она отсекает
     // черновики целиком
-    const canEdit = computed<boolean>(() => options.canEdit ?? true);
+    const canEdit = computed<boolean>(() => unref(options.canEdit) ?? true);
     // Владелец черновиков — один на связку: запись под одним принципалом и
     // удаление под другим воскресили бы черновик на следующем визите
     const draftPrincipal = options.draftPrincipal ?? TEST_DRAFT_PRINCIPAL;

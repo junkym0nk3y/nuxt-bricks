@@ -15,7 +15,11 @@ import {
     BricksStorageWriteRejectedError,
     BricksUnknownMediaCategoryError,
 } from '../../src/runtime/modules/persistence/server/utils/storageErrors';
-import { validateCreateMediaCategoryPayload } from '../../src/runtime/modules/persistence/server/utils/mediaPayloadValidation';
+import {
+    validateCreateMediaCategoryPayload,
+    validateMediaCategoryFilesMode,
+    validateUpdateMediaCategoryPayload,
+} from '../../src/runtime/modules/persistence/server/utils/mediaPayloadValidation';
 // #endregion
 
 // #region Fakes
@@ -33,6 +37,7 @@ function makeCategoryStorage(slugs: string[]): {
                 id: index + 1,
                 slug,
                 label: slug,
+                description: '',
                 sortOrder: (index + 1) * 10,
             }));
         },
@@ -96,7 +101,24 @@ describe('валидация создания категории', () => {
         expect(validateCreateMediaCategoryPayload({ label: 'Промо' })).toEqual({
             slug: 'promo',
             label: 'Промо',
+            description: '',
         });
+    });
+
+    it('правка папки: описание без подписи, пустое тело — 400, длинное описание — 400', () => {
+        expect(validateUpdateMediaCategoryPayload({ description: '  Баннеры  ' })).toEqual({
+            description: 'Баннеры',
+        });
+        expect(() => validateUpdateMediaCategoryPayload({})).toThrow();
+        expect(() =>
+            validateUpdateMediaCategoryPayload({ description: 'x'.repeat(501) })
+        ).toThrow();
+    });
+
+    it('удаление папки: без режима файлы остаются, неизвестный режим — 400', () => {
+        expect(validateMediaCategoryFilesMode(undefined)).toBe('root');
+        expect(validateMediaCategoryFilesMode('trash')).toBe('trash');
+        expect(() => validateMediaCategoryFilesMode('purge')).toThrow();
     });
 
     it('клиентский slug в payload не принимается — только известные ключи', () => {

@@ -464,6 +464,11 @@ export function createPostgresAuthUserMethods(): TAuthUserMethods {
                         return { isRefused: true, user: null };
                     }
 
+                    // The foreign key clears `author_id` of the account's pages with an UPDATE
+                    // that fires their `updated_at` trigger, and the list sorted by that date
+                    // would throw them all to the top. Losing the author is no edit of a page
+                    await txQuery("SET LOCAL bricks.keep_updated_at = 'on'");
+
                     const rows = await txQuery<IBricksUserSummaryRow>(
                         `DELETE FROM bricks_users
                         WHERE id = $1

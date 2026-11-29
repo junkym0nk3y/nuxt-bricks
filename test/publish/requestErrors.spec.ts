@@ -279,3 +279,18 @@ describe('toRequestError: остановка запроса серверным �
         expect(settled).toBe(converted);
     });
 });
+
+describe('toRequestError: page access refusal', () => {
+    it('names a refused deletion apart from a refused save', () => {
+        const refusal = makeFetchError(403, BRICKS_API_ERROR_CODES.pageAccessDenied);
+
+        const deletion = toRequestError('DELETE', '/api/bricks/9', refusal);
+        const save = toRequestError('PUT', '/api/bricks/9', refusal);
+
+        expect(deletion.message).toBe('bricks.publish.access.deleteDenied');
+        expect(save.message).toBe('bricks.publish.access.saveDenied');
+        expect((deletion as RequestError).conflictCode).toBe(
+            BRICKS_API_ERROR_CODES.pageAccessDenied
+        );
+    });
+});

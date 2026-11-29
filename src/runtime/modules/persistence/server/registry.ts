@@ -32,6 +32,7 @@ import type { IAuthAdapter } from '../types/authAdapters';
 // applied: without it the outcome is treated as unknown, and the owner of the
 // uploaded files does not delete them.
 export {
+    BricksPageAccessRejectedError,
     BricksPageAddressConflictError,
     BricksRevisionConflictError,
     BricksStatementTimeoutError,

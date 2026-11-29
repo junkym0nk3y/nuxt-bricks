@@ -56,7 +56,9 @@ import BricksSkeleton from '../../../ui/feedback/BricksSkeleton.vue';
 // #endregion
 
 // #region Props
-const props = withDefaults(defineProps<IPublishDetailsPanelVersionsProps>(), {});
+const props = withDefaults(defineProps<IPublishDetailsPanelVersionsProps>(), {
+    isReadOnly: false,
+});
 // #endregion
 
 // #region Emits
@@ -68,7 +70,7 @@ const emit = defineEmits<IPublishDetailsPanelVersionsEmits>();
 const SKELETON_CARDS_COUNT = 4;
 
 const { t } = useI18n();
-const { canEdit } = useBuilderPermissions();
+const { canEdit: canEditByRole } = useBuilderPermissions();
 
 const { versions, isLoading, loadVersions, previewVersion, resetVersions } =
     usePublishPageVersions();
@@ -77,6 +79,9 @@ const isOpen = ref(false);
 // #endregion
 
 // #region Computed
+/** Restoring a version is an edit, so a page closed to this editor offers the preview alone */
+const canEdit = computed<boolean>(() => canEditByRole.value && !props.isReadOnly);
+
 /**
  * The cards of the gallery: the current state of the page first, the history behind
  * it. While there is no history the current card is not shown — there is nothing to

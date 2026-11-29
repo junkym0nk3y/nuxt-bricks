@@ -102,6 +102,26 @@ export const BRICKS_API_HANDLERS: IBricksApiHandler[] = [
         file: 'server/api/bricks/media/categories/[slug].delete',
     },
     {
+        route: '/api/bricks/media/categories/:slug',
+        method: 'patch',
+        file: 'server/api/bricks/media/categories/[slug].patch',
+    },
+    {
+        route: '/api/bricks/media/trash',
+        method: 'get',
+        file: 'server/api/bricks/media/trash/index.get',
+    },
+    {
+        route: '/api/bricks/media/trash',
+        method: 'delete',
+        file: 'server/api/bricks/media/trash/index.delete',
+    },
+    {
+        route: '/api/bricks/media/trash/:id',
+        method: 'delete',
+        file: 'server/api/bricks/media/trash/[id].delete',
+    },
+    {
         route: '/api/bricks/media/:id',
         method: 'patch',
         file: 'server/api/bricks/media/[id].patch',
@@ -110,6 +130,11 @@ export const BRICKS_API_HANDLERS: IBricksApiHandler[] = [
         route: '/api/bricks/media/:id',
         method: 'delete',
         file: 'server/api/bricks/media/[id].delete',
+    },
+    {
+        route: '/api/bricks/media/:id/restore',
+        method: 'post',
+        file: 'server/api/bricks/media/[id]/restore.post',
     },
     {
         route: '/api/bricks/users',
@@ -192,6 +217,21 @@ export const BRICKS_API_HANDLERS: IBricksApiHandler[] = [
         route: '/api/bricks/templates/:id/thumbnail',
         method: 'post',
         file: 'server/api/bricks/templates/[id]/thumbnail.post',
+    },
+    {
+        route: '/api/bricks/access/candidates',
+        method: 'get',
+        file: 'server/api/bricks/access/candidates.get',
+    },
+    {
+        route: '/api/bricks/:id/access',
+        method: 'get',
+        file: 'server/api/bricks/[id]/access.get',
+    },
+    {
+        route: '/api/bricks/:id/access',
+        method: 'patch',
+        file: 'server/api/bricks/[id]/access.patch',
     },
     {
         route: '/api/bricks/:id/versions',

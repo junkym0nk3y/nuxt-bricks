@@ -7,9 +7,7 @@
  * explicit enumeration rather than by deleting the extras.
  */
 import type { IBricksPageRow } from '../../../common/types/bricks-api';
-
-/** The public subset of a page's fields (with no editor-only data). */
-export type TPublicPageProjection = Omit<IBricksPageRow, 'thumbnailUrl' | 'revision'>;
+import type { TPublicPageProjection } from '../../types/publicProjection';
 
 /**
  * Assembles the page's public projection.

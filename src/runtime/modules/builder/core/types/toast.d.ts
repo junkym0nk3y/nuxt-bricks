@@ -25,7 +25,7 @@ export interface IBuilderToastState {
 }
 
 /**
- * Options of a toast that waits for a user action.
+ * Options of a toast that carries an action.
  */
 export interface IBuilderActionToastOptions {
     message: string;
@@ -34,6 +34,8 @@ export interface IBuilderActionToastOptions {
     /** Reaction to a click on the body; without it the body behaves as plain text */
     onSelect?: () => void;
     variant?: 'success' | 'error' | 'info';
+    /** How long the offer stands, in milliseconds; absent — until the user answers */
+    duration?: number;
 }
 
 /**

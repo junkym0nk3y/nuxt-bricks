@@ -15,6 +15,7 @@
 import type { ComputedRef, Ref } from 'vue';
 
 import type { IPublishedPage } from '../../../common/types/bricks-api';
+import type { IBricksSchema } from '../../../common/types/brick';
 import type { IBricksPageAddress } from '../../../common/types/pageAddress';
 import type {
     IBuilderDraftSnapshot,
@@ -36,9 +37,13 @@ export type TRenameBuilderSession = (next: IBricksPageAddress) => Promise<void>;
  * edit mode → renameSession (route + sessionAddress + migration of the draft) →
  * the commit of savedSnapshot. Implemented by
  * `useBuilderSessionSnapshot.switchToSavedPage`; the toast and the thumbnail after the
- * resolve are the caller's job (`useBuilderPageWrite.handleSaveAsCopy`).
+ * resolve are the caller's job (`useBuilderPageWrite.handleSaveAsCopy`). The schema
+ * the copy was saved with goes into the snapshot.
  */
-export type TSwitchToSavedPage = (page: IPublishedPage) => Promise<void>;
+export type TSwitchToSavedPage = (
+    page: IPublishedPage,
+    savedSchema: IBricksSchema
+) => Promise<void>;
 
 /**
  * Options of the useBuilderSessionAddress composable.
@@ -83,14 +88,15 @@ export interface IBuilderSessionToken {
 }
 
 /**
- * Commits the current state of the session as the saved one: a new
- * `savedSnapshot` and the removal of the draft under the current key. Implemented
+ * Commits the saved state of the session: a new `savedSnapshot` and the removal of
+ * the draft under the current key, unless the canvas has moved on since. Implemented
  * by `useBuilderSessionSnapshot.commitSavedSnapshot`; called explicitly from both writing
  * paths (the ordinary save and the move onto a copy). It takes the session token
  * captured at the start of the save and checks it itself — between the caller's
- * own check and the commit stands `await renameSession`.
+ * own check and the commit stands `await renameSession`. The schema of the snapshot
+ * is the one the request sent, not the canvas as of the commit.
  */
-export type TCommitSavedSnapshot = (capturedToken: number) => void;
+export type TCommitSavedSnapshot = (capturedToken: number, savedSchema: IBricksSchema) => void;
 
 /**
  * Options of the useBuilderSession composable.

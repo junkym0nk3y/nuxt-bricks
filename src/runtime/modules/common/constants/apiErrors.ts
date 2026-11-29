@@ -92,6 +92,13 @@ export const BRICKS_API_ERROR_CODES = {
      * client is told the outcome instead: the work is done and undone.
      */
     userCreateResultGone: 'USER_CREATE_RESULT_GONE',
+    /**
+     * The role covers the write, but the page does not: its access is closed, and the
+     * account is neither its author nor on its list of editors. Separate from
+     * `INSUFFICIENT_ROLE`: the builder answers it by switching to view mode and offering
+     * to save the canvas as a copy rather than by saying the role is short.
+     */
+    pageAccessDenied: 'PAGE_ACCESS_DENIED',
 } as const;
 
 /** Locale key of the server-side time limit rejection: one text for every domain */

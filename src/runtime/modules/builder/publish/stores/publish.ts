@@ -13,7 +13,7 @@ import { translateBricksKey as t } from '../../../common/utils/globalI18n';
 import { buildDefaultFormState, buildEditFormState, normalizeFormState } from '../utils/formState';
 import { beginActiveWrite, endActiveWrite } from '../utils/activeWrites';
 import { ensureAllPagesLoaded, runLoadAllPages } from '../utils/pagesLoad';
-import { writePagePublishedLocally } from '../utils/pagesListWrite';
+import { writePageAnswerInList, writePagePublishedLocally } from '../utils/pagesListWrite';
 import { runCreatePage, runDuplicatePage } from '../utils/pageLibraryWrite';
 import { validatePublishFormState } from '../utils/formValidation';
 import { requirePageRevision, toPageWriteError } from '../utils/requestErrors';
@@ -39,6 +39,8 @@ export const usePublishStore = defineStore('bricksPublish', {
         currentFormState: buildDefaultFormState(),
         validationErrors: {} as Record<string, string>,
         generalError: '',
+        // The last refused save hit a page closed to this account (the builder locks)
+        pageAccessDenied: false,
         // The registry of the unfinished write operations — see `utils/activeWrites`
         activeWriteIds: [] as number[],
         nextWriteId: 0,
@@ -178,26 +180,13 @@ export const usePublishStore = defineStore('bricksPublish', {
         },
 
         /**
-         * Synchronizes a page in the local list: replaces the existing record with
-         * the answer of the server (a fresh updatedAt/revision), or adds a new one.
+         * Synchronizes a page in the local list by the answer of the server (see
+         * `writePageAnswerInList`).
          *
          * @param page - The normalized page from the API answer.
          */
         syncPageInList(page: IPublishedPage): void {
-            // The list stores summaries — the schema from a PUT/PATCH answer is
-            // not put into the store
-            const { schema: _schema, isPreview: _isPreview, ...summary } = page;
-            const index = this.publishedPages.findIndex(
-                (existing) => String(existing.id) === String(page.id)
-            );
-
-            if (index === -1) {
-                this.publishedPages = [summary, ...this.publishedPages];
-            } else {
-                this.publishedPages.splice(index, 1, summary);
-            }
-
-            this.invalidatePendingPagesLoad();
+            writePageAnswerInList(this, page);
         },
 
         /**
@@ -345,11 +334,14 @@ export const usePublishStore = defineStore('bricksPublish', {
         },
 
         /**
-         * Clears the validation errors and the general error.
+         * Clears the validation errors, the general error and the mark of a refusal by the
+         * access of the page — the last one belongs to the error as much as its text: left
+         * behind, it named a refusal of the previous page as the outcome of the next one.
          */
         clearErrors(): void {
             this.validationErrors = {};
             this.generalError = '';
+            this.pageAccessDenied = false;
         },
 
         /**

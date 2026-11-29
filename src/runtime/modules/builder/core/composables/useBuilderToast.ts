@@ -103,26 +103,27 @@ export function useBuilderToast() {
     }
 
     /**
-     * Shows a toast that waits for a user action: it never hides by itself and it carries
-     * a button. A click on the body runs a separate handler, not the button: the caller
-     * gives the two different operations — restoring a draft against opening the window
-     * that shows what would be restored.
+     * Shows a toast that carries a button. Without a duration it waits for the user: it
+     * never hides by itself. With one it is an offer that expires — "Undo" after a
+     * deletion, which nobody has to answer. A click on the body runs a separate handler,
+     * not the button: the caller gives the two different operations — restoring a draft
+     * against opening the window that shows what would be restored.
      *
-     * @param options - Text, action label, handlers and variant.
+     * @param options - Text, action label, handlers, variant and duration.
      * @returns Sequence number of the toast, to pass to `hideToast`.
      */
     function showActionToast(options: IBuilderActionToastOptions): number {
         const token = showToast(
             options.message,
             options.variant ?? 'info',
-            PERSISTENT_TOAST_DURATION
+            options.duration ?? PERSISTENT_TOAST_DURATION
         );
 
         if (token === NO_TOAST_TOKEN) {
             return token;
         }
 
-        toast.autoHide = false;
+        toast.autoHide = options.duration !== undefined;
         toast.actionLabel = options.actionLabel;
         toast.onAction = options.onAction;
         toast.onSelect = options.onSelect ?? null;

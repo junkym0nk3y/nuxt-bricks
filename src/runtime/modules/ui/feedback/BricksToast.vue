@@ -10,6 +10,14 @@
  * `prefers-reduced-motion` every state becomes `animation: none`, which is safe
  * for `closed` as well: without an animation Presence unmounts the content right
  * away and never waits for `animationend`.
+ *
+ * The root of the toast takes the pointer back (`pointer-events: auto`). A modal reka
+ * dialog sets `pointer-events: none` on the body, the toast inherits it, and a click on
+ * its action or its close button fell through to the overlay of the dialog and closed
+ * the dialog instead — the "Undo" of a file deleted inside the gallery modal did
+ * nothing. A click on the toast does not count as an outside one: the viewport is a
+ * dismissable-layer branch. Keyboard and screen readers still cannot reach a toast over
+ * a modal dialog — the dialog traps the focus and hides everything else from them.
  */
 
 // #region Imports
@@ -206,6 +214,7 @@ function onEscapeKeyDown(): void {
 }
 
 .BricksToast {
+    pointer-events: auto;
     display: flex;
     align-items: center;
     max-width: min(38rem, calc(100vw - 4.8rem));

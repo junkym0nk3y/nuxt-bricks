@@ -10,7 +10,7 @@ import type { IUploadMediaVariant, TMediaVariant } from './media';
  * whole adapters — the logic is unit-tested without a real Postgres or S3.
  */
 export interface IMediaOrchestrationDeps {
-    storage: Pick<IStorageAdapter, 'getMedia' | 'createMedia' | 'deleteMedia'>;
+    storage: Pick<IStorageAdapter, 'createMedia' | 'listTrashedMedia' | 'purgeTrashedMedia'>;
     publish: Pick<IPublishAdapter, 'buildFileKey' | 'uploadFile' | 'deleteFile' | 'isOwnedUrl'>;
 }
 
@@ -69,4 +69,12 @@ export interface IRegisterUploadedMediaParams {
     /** The URLs of the uploaded variants; null — the variant is absent. */
     previewUrl?: string | null;
     mockUrl?: string | null;
+}
+
+/** What emptying the trash came to (`emptyMediaTrash`). */
+export interface IEmptyMediaTrashResult {
+    /** The items deleted for good. */
+    purgedCount: number;
+    /** The items storage refused to delete: they stay in the trash. */
+    failedCount: number;
 }

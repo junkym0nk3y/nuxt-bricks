@@ -86,8 +86,13 @@
                 margin: 0;
             }
 
+            // WebKit paints the text of a disabled input in its own pale gray; the fill
+            // follows the text color instead, and a component dims the field by itself.
+            // A fixed pale token here hid the value altogether — near white on white,
+            // and near black on black in the dark theme — while a locked page still
+            // shows its title and address in disabled fields to be read.
             &[disabled] {
-                -webkit-text-fill-color: var(--bricks-base-100);
+                -webkit-text-fill-color: currentcolor;
                 opacity: 1;
             }
 
@@ -180,7 +185,7 @@ body.bricks-page {
         }
 
         &[disabled] {
-            -webkit-text-fill-color: var(--bricks-base-100);
+            -webkit-text-fill-color: currentcolor;
             opacity: 1;
         }
 

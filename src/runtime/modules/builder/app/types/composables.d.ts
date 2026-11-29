@@ -13,7 +13,10 @@ import type {
 } from '../../../common/types/media';
 import type { IPublishedPage, TPublishedPageSummary } from '../../../common/types/bricks-api';
 import type { IBricksPageAddress } from '../../../common/types/pageAddress';
-import type { IUsePublishSchemaImportReturn } from '../../publish/types/composables';
+import type {
+    IParsedSchemaFile,
+    IUsePublishSchemaImportReturn,
+} from '../../publish/types/composables';
 import type { ISidebarExpose } from './builder';
 import type {
     IBuilderDraftSnapshot,
@@ -343,6 +346,7 @@ export interface IUseBuilderPageSelectorReturn {
     /** The create window has been opened once — its chunk is mounted from then on. */
     shouldMountCreatePageModal: Ref<boolean>;
     isCreatePageModalOpen: Ref<boolean>;
+    /** The import coordinator: the create window and the canvas import share its resolver */
     schemaImport: IUsePublishSchemaImportReturn;
     handleOpenPageSelector: () => Promise<void>;
     handleSelectPage: (page: TPublishedPageSummary) => Promise<void>;
@@ -399,5 +403,50 @@ export interface IUseBuilderPublishToggleOptions {
 export interface IUseBuilderPublishToggleReturn {
     /** Writes the publication flag of the open page to the server at once. */
     handleTogglePublished: (published: boolean) => Promise<void>;
+}
+// #endregion
+
+// #region useBuilderSchemaImport
+/**
+ * Options of the useBuilderSchemaImport composable.
+ */
+export interface IUseBuilderSchemaImportOptions {
+    /** The import coordinator of the page: the image resolver shared with page creation */
+    schemaImport: IUsePublishSchemaImportReturn;
+    /**
+     * The session token: a file picked for one page must not land on the canvas of another,
+     * and a change of it puts a resolver still waiting out
+     */
+    sessionToken: IBuilderSessionToken;
+    isSessionReady: Ref<boolean> | ComputedRef<boolean>;
+    /** The editing right: a lock may take it away while the resolver waits */
+    canEdit: ComputedRef<boolean>;
+    showToast: TShowToast;
+}
+
+/**
+ * Return value of the useBuilderSchemaImport composable.
+ */
+export interface IUseBuilderSchemaImportReturn {
+    /** Resolves the images of a picked file and puts the schema onto the canvas. */
+    handleImportSchema: (file: IParsedSchemaFile) => Promise<void>;
+}
+// #endregion
+
+// #region useBuilderPageLock
+/**
+ * The options of `useBuilderPageLock`.
+ */
+export interface IUseBuilderPageLockOptions {
+    /** Whether the builder session is open and consistent; until then the lock follows the row */
+    isSessionReady: Ref<boolean>;
+}
+
+/**
+ * The return value of `useBuilderPageLock`.
+ */
+export interface IUseBuilderPageLockReturn {
+    /** The open page when it is closed to this editor; null — the builder is not locked */
+    lockedPage: ComputedRef<TPublishedPageSummary | null>;
 }
 // #endregion

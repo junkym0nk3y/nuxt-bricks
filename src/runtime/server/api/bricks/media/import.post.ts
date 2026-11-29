@@ -8,9 +8,9 @@ import { importMediaFromStorage } from '../../../../modules/persistence/server/u
  * lie in the managed prefix of the storage but are absent from the database.
  *
  * Split out of the GET list: there the import was a write under a safe method
- * (past the CSRF gate and past the separation of rights). It requires `admin` —
- * the operation is a bulk one and creates records for the whole prefix at once,
- * not for the file an editor is working with.
+ * (past the CSRF gate and past the separation of rights). It requires `editor` —
+ * the same role that uploads and deletes media one file at a time; a viewer gets
+ * 403.
  *
  * Idempotent: `createMedia` of the default adapter returns the existing record on
  * a url conflict, so a repeated call creates no duplicates.

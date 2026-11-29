@@ -310,6 +310,7 @@
                 },
                 "filters": {
                     "all": "All",
+                    "mine": "Mine",
                     "published": "Published",
                     "drafts": "Drafts"
                 },
@@ -323,7 +324,10 @@
                     "duplicate": "Duplicate",
                     "delete": "Delete",
                     "thumbnailPreview": "Open page preview",
-                    "saveAsTemplate": "Save as template"
+                    "saveAsTemplate": "Save as template",
+                    "byAuthor": "{author} · {date}",
+                    "you": "You",
+                    "readOnly": "View only"
                 },
                 "empty": {
                     "title": "No pages yet",
@@ -380,6 +384,8 @@
                     "save": "Save changes",
                     "cancel": "Cancel",
                     "openInEditor": "Open in editor",
+                    "makeCopy": "Make a copy",
+                    "openForView": "Open for viewing",
                     "toasts": {
                         "saved": "Changes saved",
                         "saveFailed": "Failed to save changes",
@@ -496,6 +502,11 @@
                 "headLabel": "Code at the end of head",
                 "bodyEndLabel": "Code at the end of body"
             },
+            "schemaTransfer": {
+                "label": "JSON schema",
+                "hint": "Export saves the canvas together with the device set into a JSON file. Import replaces the canvas content — and the device set when the file carries one; the changes reach the server after “Save”.",
+                "saveInProgress": "The import was not applied: the page is being saved. Try again after the save"
+            },
             "layout": "Layout",
             "urlPrefix": "URL prefix",
             "socialImage": "OG/Twitter image",
@@ -507,7 +518,60 @@
                 "componentUnavailable": "{name} is unavailable",
                 "componentMissing": "The component is missing from the library. Update bricks or the schema."
             },
-            "templateSettingsTitle": "Template styling"
+            "templateSettingsTitle": "Template styling",
+            "access": {
+                "notice": {
+                    "title": "View only",
+                    "panelText": "{author} keeps this page. It can be edited by the author, the editors on their list and admins.",
+                    "panelTextNoAuthor": "This page can be edited by the editors on its list and admins.",
+                    "builderText": "{author} keeps this page — changes here are not saved. To work on the page, make a copy.",
+                    "builderTextNoAuthor": "Changes here are not saved. To work on the page, make a copy."
+                },
+                "saveDenied": "Could not save: the author closed your access",
+                "deleteDenied": "Could not delete: only the author and admins delete a page",
+                "saveAsCopy": "Save as copy",
+                "saveAsCopyStale": "The copy can no longer be saved: another page is open in the builder.",
+                "removeEditor": "Remove {name} from the list",
+                "toasts": {
+                    "loadFailed": "Failed to load page access",
+                    "saveFailed": "Failed to change page access",
+                    "manageDenied": "Only the author of the page or an admin can change its access",
+                    "editorRemoved": "{name} is off the list",
+                    "undo": "Undo",
+                    "authorChanged": "{name} is now the author of the page"
+                },
+                "section": {
+                    "title": "Access",
+                    "titleCount": "Access · {count}",
+                    "restrict": "Restrict access",
+                    "openHint": "Any editor can edit this page now.",
+                    "closedHint": "The author, the editors on the list and admins can edit it.",
+                    "noAuthorHint": "The page has no author — its access cannot be restricted.",
+                    "manageHint": "The author of the page or an admin can restrict access.",
+                    "loading": "Loading…",
+                    "authorBadge": "Author",
+                    "noEditors": "Nobody on the list yet.",
+                    "listInactive": "The list takes effect once access is restricted.",
+                    "addEditor": "Add editor",
+                    "changeAuthor": "Change author",
+                    "assignAuthor": "Assign author",
+                    "adminsHint": "Admins edit any page and are not on the list."
+                },
+                "picker": {
+                    "search": "Search by name or login",
+                    "loading": "Loading…",
+                    "empty": "No editors yet",
+                    "notFound": "Nobody found",
+                    "editorsHint": "Editors only: admins edit any page anyway, and viewers cannot edit.",
+                    "cancel": "Cancel",
+                    "transfer": "Transfer",
+                    "assign": "Assign"
+                },
+                "bar": {
+                    "whoCanEdit": "Who can edit",
+                    "andAdmins": "And all admins — they edit any page."
+                }
+            }
         },
         "media": {
             "galleryTitle": "Media library management",
@@ -522,12 +586,10 @@
             "uploadFailed": "Failed to upload the file",
             "uploadFailedForFile": "“{name}”: {message}",
             "updateMetaFailed": "Failed to save the name and description",
-            "updateCategoryFailed": "Failed to change the category",
-            "deleteImageTitle": "Delete image?",
-            "deleteImageDescription": "This action cannot be undone. The image will be deleted permanently.",
+            "updateCategoryFailed": "Failed to move the file",
             "fullscreen": "Fullscreen preview",
             "download": "Download",
-            "categoryLabel": "Category",
+            "categoryLabel": "Folder",
             "searchPlaceholder": "Search by name or alt",
             "nameLabel": "Name",
             "filenamePlaceholder": "File name",
@@ -539,9 +601,6 @@
             "fileTooLarge": "{type} “{name}” exceeds the {max} MB limit",
             "fileTypeUnsupported": "“{name}”: only images, videos and PDF, DOCX, XLSX documents are supported",
             "fileNotOffered": "“{name}” does not fit here: this picker takes files of another type",
-            "categories": {
-                "all": "All"
-            },
             "resolver": {
                 "title": "New images found",
                 "globalAction": "Action for all:",
@@ -552,7 +611,6 @@
                 "apply": "Apply",
                 "importedWithoutComparison": "Schema imported without checking the media library: it is unavailable, images left as is"
             },
-            "categoryFilterLabel": "Category filter",
             "emptyNoUploadsHint": "Drop files anywhere in this window or press “Upload”",
             "emptyNoUploadsSectionHint": "Drop files into this area or press Upload",
             "resetFilter": "Reset filter",
@@ -560,20 +618,19 @@
             "librarySummary": "files in the library: {count} · {size}",
             "altUnusedForVideo": "alt is not used for video",
             "altUnusedForDocument": "alt is not used for documents",
-            "categoryLoadFailed": "Failed to load categories",
-            "categoryListResponseInvalid": "The server returned categories in an unknown format",
-            "categoryCreate": "Create category",
+            "categoryLoadFailed": "Failed to load folders",
+            "categoryListResponseInvalid": "The server returned folders in an unknown format",
+            "categoryCreate": "New folder",
             "categoryCreateConfirm": "Create",
-            "categoryCreateFailed": "Failed to create the category",
-            "categoryNamePlaceholder": "Category name",
-            "categoryDuplicate": "Category “{name}” already exists",
-            "categoryUnknown": "This category no longer exists — refresh the list and pick another one",
-            "categoryDelete": "Delete category “{name}”",
-            "categoryDeleteTitle": "Delete category “{name}”?",
-            "categoryDeleteDescription": "The category will be deleted and {count} more files will have no category. The files stay in the library.",
-            "categoryDeleteFailed": "Failed to delete the category",
-            "categoryManage": "Manage categories",
-            "categoryManageDone": "Done",
+            "categoryCreateFailed": "Failed to create the folder",
+            "categoryNamePlaceholder": "Folder name",
+            "categoryDuplicate": "Folder “{name}” already exists",
+            "categoryUnknown": "This folder no longer exists — refresh the list and pick another one",
+            "categoryDelete": "Delete folder “{name}”",
+            "categoryDeleteFailed": "Failed to delete the folder",
+            "categoryRename": "Rename folder “{name}”",
+            "categoryRenameConfirm": "Save",
+            "categoryRenameFailed": "Failed to rename the folder",
             "upload": {
                 "optionsTitle": "Optimization settings",
                 "formatLabel": "Format",
@@ -586,6 +643,7 @@
                 "paramsSummary": "{format} · q{quality} · up to {maxWidth}px",
                 "progress": "Uploading {current} of {total} · {name}",
                 "dropNow": "Release to upload — selected: {count}",
+                "dropNowTo": "Release to upload to “{name}” — selected: {count}",
                 "progressShort": "Uploading {current} of {total}"
             },
             "summary": {
@@ -600,7 +658,22 @@
             "uploadFiles": "Upload",
             "tileUpload": "Upload files",
             "tileUploadHint": "or drop them here",
-            "noCategory": "No category",
+            "libraryRoot": "Media library",
+            "breadcrumbs": "Location in the media library",
+            "folderType": "Folder",
+            "folderFileCount": "files: {count}",
+            "emptyFolder": "This folder has no files yet",
+            "emptyFolderNothingToPick": "No suitable files in this folder",
+            "emptyFolderHint": "Drop files here or press Upload",
+            "tileUploadTo": "Upload to “{name}”",
+            "viewLabel": "Media library view",
+            "viewGrid": "Grid",
+            "viewList": "List",
+            "columns": {
+                "type": "Type",
+                "actions": "Actions"
+            },
+            "noCategory": "No folder",
             "details": {
                 "about": "About the file",
                 "size": "Size",
@@ -616,12 +689,69 @@
             "fullscreenFor": "Full-screen preview of {filename}",
             "downloadFor": "Download {filename}",
             "fileInputLabel": "Choose files to upload",
-            "kindFilter": {
-                "label": "File type",
-                "all": "All types",
-                "image": "Images",
-                "video": "Video",
-                "document": "Documents"
+            "sort": {
+                "label": "Sort",
+                "recent": "Newest first",
+                "name": "By name",
+                "type": "By type"
+            },
+            "folderFoundCount": "found: {count}",
+            "searchFound": "found: {count}",
+            "searchFoundSplit": "found: {count} — {here} at the root, {inFolders} in folders",
+            "folderDelete": {
+                "title": "Delete the folder “{name}”?",
+                "question": "Files in the folder: {count}. What should happen to them?",
+                "toRoot": "Move the files to the root",
+                "toRootHint": "The folder goes away, the files stay in the library without a folder.",
+                "withFiles": "Delete together with the files",
+                "withFilesHint": "The files go to the trash. Until it is emptied, they can be restored.",
+                "empty": "The folder has no files — only the folder itself is deleted.",
+                "confirm": "Delete folder"
+            },
+            "folderDeleted": {
+                "empty": "Folder “{name}” deleted",
+                "toRoot": "Folder “{name}” deleted · files moved to the root: {count}",
+                "toTrash": "Folder “{name}” deleted · files moved to the trash: {count}"
+            },
+            "folderDescription": {
+                "label": "Folder description",
+                "placeholder": "What lies in the folder and by which rules",
+                "add": "Add a description",
+                "edit": "Edit the description",
+                "saveFailed": "Could not save the folder description"
+            },
+            "trash": {
+                "title": "Trash",
+                "entryCount": "Trash · {count}",
+                "summary": "in the trash: {count} · {size} · until the trash is emptied, the files still open by their links",
+                "moved": "File moved to the trash",
+                "undo": "Undo",
+                "restored": "File restored",
+                "restoredNamed": "File “{name}” restored",
+                "restore": "Restore",
+                "purgeFor": "Delete “{filename}” for good",
+                "empty": "Empty the trash",
+                "emptyTitle": "The trash is empty",
+                "emptyHint": "Deleted files land here and can be restored until the trash is emptied",
+                "emptyConfirmTitle": "Empty the trash?",
+                "emptyConfirmDescription": "Files: {count} ({size}) will be deleted for good — from the database and from the storage. Pages that use them will show an empty spot. This cannot be undone.",
+                "emptyConfirm": "Empty",
+                "purgeConfirmTitle": "Delete “{name}” for good?",
+                "purgeConfirmDescription": "The file will be deleted from the database and from the storage. Pages that use it will show an empty spot. This cannot be undone.",
+                "purgeConfirm": "Delete for good",
+                "purged": "File “{name}” deleted for good",
+                "emptied": "Trash emptied · files deleted: {count}",
+                "emptiedPartly": "Files deleted: {purged}, failed: {failed} — those stayed in the trash",
+                "openAction": "Open the trash",
+                "loadFailed": "Could not load the trash",
+                "restoreFailed": "Could not restore the file",
+                "purgeFailed": "Could not delete the file for good",
+                "emptyFailed": "Could not empty the trash",
+                "columns": {
+                    "folder": "Was in folder",
+                    "deletedAt": "Deleted",
+                    "deletedBy": "Deleted by"
+                }
             }
         },
         "schema": {

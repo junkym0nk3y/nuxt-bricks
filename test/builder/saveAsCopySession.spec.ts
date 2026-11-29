@@ -62,6 +62,7 @@ import {
     setBuilderDraft,
 } from '../../src/runtime/modules/builder/publish/utils/draftStorage';
 import { usePublishStore } from '../../src/runtime/modules/builder/publish/stores/publish';
+import { useComponentsStore } from '../../src/runtime/modules/builder/core/stores/components';
 
 const buildPage = createPageBuilder({
     pagename: 'original',
@@ -172,7 +173,10 @@ describe('Save as Copy: единый переход сессии', () => {
         expect(copy).not.toBeNull();
         expect(copy?.pagename).toBe('original-copy');
 
-        await context.session.switchToSavedPage(copy as IPublishedPage);
+        await context.session.switchToSavedPage(
+            copy as IPublishedPage,
+            useComponentsStore().exportSchema()
+        );
 
         expect(publishStore.editingPageId).toBe(copy?.id);
         expect(publishStore.currentFormState.pagename).toBe('original-copy');
@@ -190,7 +194,10 @@ describe('Save as Copy: единый переход сессии', () => {
         await context.session.openBuilderSession(bareAddress('original'));
 
         const copy = await publishStore.saveCurrentPageAsCopy({ components: [] });
-        await context.session.switchToSavedPage(copy as IPublishedPage);
+        await context.session.switchToSavedPage(
+            copy as IPublishedPage,
+            useComponentsStore().exportSchema()
+        );
 
         publishStore.setCurrentFormField('title', 'Изменения в копии');
         await nextTick();
@@ -214,7 +221,10 @@ describe('Save as Copy: единый переход сессии', () => {
         await context.session.openBuilderSession(bareAddress('original'));
 
         const copy = await publishStore.saveCurrentPageAsCopy({ components: [] });
-        await context.session.switchToSavedPage(copy as IPublishedPage);
+        await context.session.switchToSavedPage(
+            copy as IPublishedPage,
+            useComponentsStore().exportSchema()
+        );
 
         // «Reload» /bricks/original-copy: новый Pinia + новая проводка composables,
         // список страниц пуст — openBuilderSession сам сходит за ним (loadAllPages)

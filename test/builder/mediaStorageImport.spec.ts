@@ -133,10 +133,12 @@ describe('media store: импорт хранилища при пустом сп�
             releaseImport = resolve;
         });
 
+        let isImported = false;
+        // The list as the server holds it: empty until the import has registered the bucket
         apiFetcherMock.mockImplementation((path: string) =>
             String(path).endsWith('/import')
                 ? importResponse
-                : Promise.resolve({ success: true, items: [] })
+                : Promise.resolve({ success: true, items: isImported ? [buildItem()] : [] })
         );
 
         const store = useMediaStore();
@@ -150,6 +152,7 @@ describe('media store: импорт хранилища при пустом сп�
         });
         const second = store.loadItems();
 
+        isImported = true;
         releaseImport({ success: true, items: [buildItem()] });
         await Promise.all([first, second]);
 
@@ -158,6 +161,49 @@ describe('media store: импорт хранилища при пустом сп�
         // как устаревший — файлы импортированы, а галерея пуста
         expect(requestedPaths().filter((path) => path.endsWith('/import'))).toHaveLength(1);
         expect(store.items).toHaveLength(1);
+    });
+
+    it('чтение, перезапущенное загрузкой, ждёт импорт и не принимает неполный список за снимок', async () => {
+        let releaseImport: (value: { success: boolean; items: IMediaItem[] }) => void = () =>
+            undefined;
+        const importResponse = new Promise<{ success: boolean; items: IMediaItem[] }>((resolve) => {
+            releaseImport = resolve;
+        });
+        const uploaded = buildItem({ id: 2, filename: 'uploaded.webp' });
+        const fromBucket = buildItem({ id: 1 });
+        let isUploaded = false;
+        let isImported = false;
+
+        // The list as the server holds it: the uploaded file at once, the bucket file only
+        // once the import has registered it
+        apiFetcherMock.mockImplementation((path: string) => {
+            if (String(path).endsWith('/import')) {
+                return importResponse;
+            }
+
+            if (String(path).endsWith('/upload')) {
+                isUploaded = true;
+                return Promise.resolve(uploaded);
+            }
+
+            const items = [...(isUploaded ? [uploaded] : []), ...(isImported ? [fromBucket] : [])];
+            return Promise.resolve({ success: true, items });
+        });
+
+        const store = useMediaStore();
+        const opening = store.loadItems();
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
+        await store.uploadFile(new File(['x'], 'uploaded.webp', { type: 'image/webp' }));
+
+        isImported = true;
+        releaseImport({ success: true, items: [uploaded, fromBucket] });
+        await opening;
+
+        await vi.waitFor(() => expect(store.items.map((item) => item.id).sort()).toEqual([1, 2]));
+        expect(store.hasLoadedItemsSnapshot).toBe(true);
     });
 
     it('оставляет галерею работоспособной, когда прав на импорт нет, и не повторяет запрещённый запрос', async () => {

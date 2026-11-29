@@ -8,6 +8,7 @@
  * see docs/external-backend-contract.md.
  */
 import type { IBackendHttpClient } from './httpClient';
+import { createHttpMediaTrashMethods } from './httpMediaTrash';
 import {
     isConflictError,
     isNotFoundError,
@@ -21,11 +22,26 @@ import { BricksUnknownMediaCategoryError } from '../utils/storageErrors';
 import type {
     ICreateMediaPayload,
     ICreateMediaCategoryPayload,
-    TDeleteMediaCategoryResult,
     TStorageMediaMethods,
+    TUpdateMediaCategoryPayload,
     TUpdateMediaPayload,
 } from '../../types/adapters';
+import type {
+    IDeleteMediaCategoryOptions,
+    TDeleteMediaCategoryResult,
+} from '../../types/mediaTrashAdapters';
 import type { IMediaCategory, IMediaItem } from '../../../common/types/media';
+
+/**
+ * Reads a count out of a backend response: anything but a finite number counts as 0.
+ *
+ * @param value - The raw field.
+ */
+function toCount(value: unknown): number {
+    const count = Number(value);
+
+    return Number.isFinite(count) ? count : 0;
+}
 
 /**
  * Creates the media part of the HTTP adapter.
@@ -99,23 +115,14 @@ export function createHttpMediaMethods(client: IBackendHttpClient): TStorageMedi
     }
 
     return {
+        ...createHttpMediaTrashMethods(client),
+
         /**
-         * Every media record (`GET {base}/media`): a flat array or an `{ items }`
+         * Every live media record (`GET {base}/media`): a flat array or an `{ items }`
          * envelope (the local endpoint's format).
          */
         async listMedia(): Promise<IMediaItem[]> {
             return fetchMediaList();
-        },
-
-        /**
-         * A media record by id — a list+find (the delete orchestration). A known O(N)
-         * limitation over large media libraries; a point-lookup endpoint is a
-         * follow-up of the contract.
-         */
-        async getMedia(id: number): Promise<IMediaItem | null> {
-            const items = await fetchMediaList();
-
-            return items.find((item) => item.id === id) ?? null;
         },
 
         /**
@@ -180,26 +187,6 @@ export function createHttpMediaMethods(client: IBackendHttpClient): TStorageMedi
         },
 
         /**
-         * Deletes a media record (`DELETE {base}/media/:id`); a 404 → false.
-         * The file-first order of the file's deletion is provided by the local handler
-         * (mediaOrchestration.deleteMediaWithFile) — the external one only gets the
-         * deletion of the metadata.
-         */
-        async deleteMedia(id: number): Promise<boolean> {
-            try {
-                await client.request('DELETE', `media/${id}`);
-
-                return true;
-            } catch (error: unknown) {
-                if (isNotFoundError(error)) {
-                    return false;
-                }
-
-                throw error;
-            }
-        },
-
-        /**
          * The media library's categories (`GET {base}/media/categories`): a flat array
          * or an `{ items }` envelope — the same parsing as the media list's.
          *
@@ -239,29 +226,62 @@ export function createHttpMediaMethods(client: IBackendHttpClient): TStorageMedi
         },
 
         /**
-         * Deletes a category, clearing it off the files
-         * (`DELETE {base}/media/categories/:slug`); a 404 → null.
+         * Deletes a category together with what becomes of its files
+         * (`DELETE {base}/media/categories/:slug?files=<mode>` with `{ deletedByName }`);
+         * a 404 → null.
          *
-         * The atomicity of both halves is the external server's duty: the local side
-         * cannot wrap somebody else's two writes into a transaction, and splitting the
-         * operation into two HTTP calls would mean a window in which the category has
-         * already been cleared off the files while the category itself remains.
+         * The atomicity of every half is the external server's duty: the local side
+         * cannot wrap somebody else's writes into a transaction, and splitting the
+         * operation into several HTTP calls would mean a window in which the files have
+         * already left the folder while the folder itself remains.
          */
-        async deleteMediaCategory(slug: string): Promise<TDeleteMediaCategoryResult> {
+        async deleteMediaCategory(
+            slug: string,
+            options: IDeleteMediaCategoryOptions
+        ): Promise<TDeleteMediaCategoryResult> {
+            const context = `DELETE media/categories ${slug}`;
+
             try {
                 const raw = await client.request(
                     'DELETE',
-                    `media/categories/${encodeURIComponent(slug)}`
+                    `media/categories/${encodeURIComponent(slug)}?files=${options.files}`,
+                    { deletedByName: options.deletedByName }
                 );
-                const response = normalizeRow<{ clearedCount?: unknown }>(
+                const response = normalizeRow<{ clearedCount?: unknown; trashedCount?: unknown }>(
                     raw,
-                    `DELETE media/categories ${slug}`
+                    context
                 );
-                const clearedCount = Number(response.clearedCount);
 
                 return {
-                    clearedCount: Number.isFinite(clearedCount) ? clearedCount : 0,
+                    clearedCount: toCount(response.clearedCount),
+                    trashedCount: toCount(response.trashedCount),
                 };
+            } catch (error: unknown) {
+                if (isNotFoundError(error)) {
+                    return null;
+                }
+
+                throw error;
+            }
+        },
+
+        /**
+         * Updates a category (`PATCH {base}/media/categories/:slug` with the label, the
+         * description or both); a 404 → null. The slug is not sent in the body: it stays
+         * as it was.
+         */
+        async updateMediaCategory(
+            slug: string,
+            payload: TUpdateMediaCategoryPayload
+        ): Promise<IMediaCategory | null> {
+            try {
+                const raw = await client.request(
+                    'PATCH',
+                    `media/categories/${encodeURIComponent(slug)}`,
+                    payload
+                );
+
+                return normalizeRow<IMediaCategory>(raw, `PATCH media/categories ${slug}`);
             } catch (error: unknown) {
                 if (isNotFoundError(error)) {
                     return null;

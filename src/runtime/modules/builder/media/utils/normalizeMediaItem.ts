@@ -7,7 +7,7 @@
  */
 
 // Types
-import type { IMediaItem } from '../../../common/types/media';
+import type { IMediaItem, IMediaTrashItem } from '../../../common/types/media';
 
 // Utils
 import { toCamelCase } from '../../../common/utils/case-transform';
@@ -45,5 +45,24 @@ export function normalizeMediaItem(rawItem: IMediaItem): IMediaItem {
         // of a picture, and a broken tile
         previewUrl: item.previewUrl || null,
         mockUrl: item.mockUrl || null,
+    };
+}
+
+/**
+ * Normalizes a file of the trash out of an API response: the fields of a media item go
+ * through `normalizeMediaItem`, the marks of the deletion keep the same rule of "an empty
+ * string means absence" — an external backend is free to answer either way.
+ *
+ * @param rawItem - Trash data from the API (possibly in snake_case).
+ * @returns The normalized file of the trash, in camelCase.
+ */
+export function normalizeMediaTrashItem(rawItem: IMediaTrashItem): IMediaTrashItem {
+    const item = toCamelCase<IMediaTrashItem>(rawItem);
+
+    return {
+        ...item,
+        ...normalizeMediaItem(item),
+        deletedByName: item.deletedByName || null,
+        trashedCategoryLabel: item.trashedCategoryLabel || null,
     };
 }

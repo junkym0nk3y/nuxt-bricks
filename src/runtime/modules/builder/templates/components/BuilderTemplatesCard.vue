@@ -64,7 +64,7 @@ const emit = defineEmits<ITemplatesCardEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit, canDeleteTemplates } = useBuilderPermissions();
 // #endregion
 
 // #region Computed
@@ -186,7 +186,7 @@ function handleDelete(): void {
                     />
 
                     <BricksIconButton
-                        v-if="canDelete"
+                        v-if="canDeleteTemplates"
                         icon="ta:outline-trash"
                         :label="t('bricks.templates.card.delete')"
                         danger

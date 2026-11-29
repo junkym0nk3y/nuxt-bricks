@@ -13,6 +13,7 @@ import { createError } from 'h3';
 import type { IMediaItem } from '../../../common/types/media';
 import type { ICreateMediaPayload, IPublishAdapter } from '../../types/adapters';
 import type {
+    IEmptyMediaTrashResult,
     IMediaOrchestrationDeps,
     IRegisterUploadedMediaParams,
     IUploadMediaFilesParams,
@@ -244,39 +245,27 @@ export async function discardUnregisteredMediaFile(
 }
 
 /**
- * Deletes a media item: the storage file first, the database record after
- * (file-first).
+ * Deletes the objects of a media item from storage — the half of a purge that goes before
+ * the record (`IStorageMediaTrashMethods.purgeTrashedMedia`).
  *
- * The order makes the operation recoverable: deleting an S3 object is idempotent,
- * so after a database failure a repeated DELETE carries the operation through. A
- * storage error is a 502, and the record stays (otherwise the file would become an
- * invisible orphan). A URL outside our own storage (an external file) is not managed
- * by the module — only the record is deleted.
+ * The files go first because that order is recoverable: deleting an S3 object is
+ * idempotent, so after a database failure a repeated purge carries the operation through.
+ * A storage refusal on the full file is a 502, and the record stays in the trash (otherwise
+ * the object would stay public by its URL with no record left to purge it through); the
+ * variants are best-effort and do not hold the record. A URL outside our own
+ * storage (an external file) is not managed by the module — only the record goes.
  *
- * @param deps - The persistence adapters.
- * @param id - The media record's identifier.
- * @returns false — the record was not found; true — deleted.
+ * @param deps - The publication adapter.
+ * @param media - The record whose objects to delete.
  */
-export async function deleteMediaWithFile(
-    deps: IMediaOrchestrationDeps,
-    id: number
-): Promise<boolean> {
-    const media = await deps.storage.getMedia(id);
-
-    if (!media) {
-        return false;
-    }
-
+async function removeMediaFiles(
+    deps: Pick<IMediaOrchestrationDeps, 'publish'>,
+    media: IMediaItem
+): Promise<void> {
     if (deps.publish.isOwnedUrl(media.url)) {
-        // The variants come before the full file and are best-effort: they are
-        // secondary, and a stuck variant must not block the deletion of the file
-        // itself. After the record is deleted no links to them will remain at all,
-        // so the "variants first" order merely narrows the window in which they are
-        // already orphaned
-        await deleteVariantFiles(deps, [media.previewUrl, media.mockUrl], {
-            repeatOnFailure: true,
-        });
-
+        // The full file goes before its variants. A refusal on it keeps the record in the
+        // trash, and the record must stay whole there: it can still be restored, and with
+        // the variants gone first the grid would show it with broken thumbnails
         try {
             await deps.publish.deleteFile(media.url);
         } catch (error: unknown) {
@@ -286,49 +275,65 @@ export async function deleteMediaWithFile(
                 statusMessage: 'Failed to delete media file from storage',
             });
         }
+
+        // The variants are best-effort, with a repeat: once the full file is gone the
+        // record is not worth keeping for them, and a variant that still refuses stays in
+        // storage as an orphan, named in the log
+        await deleteVariantFiles(deps, [media.previewUrl, media.mockUrl], {
+            repeatOnFailure: true,
+        });
     } else {
         console.warn(
             '[Media Orchestration] Media url is outside of the managed storage, deleting DB record only:',
             media.url
         );
     }
-
-    return deps.storage.deleteMedia(id);
 }
 
 /**
- * Best-effort deletion of a deleted page's preview file: a preview is a secondary
- * artifact, and its error must not bring the page's deletion down. The URL is stored
- * with a cache buster (`?v=`) — the query is cut off by the adapter's key policy.
+ * Deletes a trashed media item for good: its objects in storage, then its record.
  *
- * @param publish - The publish adapter.
- * @param thumbnailUrl - The page's stored preview URL.
+ * @param deps - The persistence adapters.
+ * @param id - The media record's identifier.
+ * @returns false — the record is not in the trash; true — deleted.
  */
-export async function cleanupPageThumbnail(
-    publish: Pick<IPublishAdapter, 'deleteFile' | 'isOwnedUrl'>,
-    thumbnailUrl: string | null | undefined
-): Promise<void> {
-    if (!thumbnailUrl) {
-        return;
-    }
+export function purgeTrashedMediaWithFiles(
+    deps: IMediaOrchestrationDeps,
+    id: number
+): Promise<boolean> {
+    return deps.storage.purgeTrashedMedia(id, (item) => removeMediaFiles(deps, item));
+}
 
-    // The predicate of ownership throws over an unconfigured bucket, and by this point
-    // the page is already deleted: outside a `try` that failure would answer the
-    // request with a 500 after the deletion had happened, and the retry would answer 404
-    try {
-        if (!publish.isOwnedUrl(thumbnailUrl)) {
-            return;
+/**
+ * Empties the trash: purges every trashed item one by one.
+ *
+ * One by one rather than in parallel: a purge of the Postgres adapter holds a pooled
+ * connection for as long as storage deletes its objects, and a trash of a hundred files
+ * purged at once would take the whole pool from the rest of the application. A file that
+ * fails stays in the trash and is counted; the rest go on — one stuck object must not keep
+ * the others.
+ *
+ * @param deps - The persistence adapters.
+ * @returns How many items were purged and how many stayed.
+ */
+export async function emptyMediaTrash(
+    deps: IMediaOrchestrationDeps
+): Promise<IEmptyMediaTrashResult> {
+    const items = await deps.storage.listTrashedMedia();
+    let purgedCount = 0;
+    let failedCount = 0;
+
+    for (const item of items) {
+        try {
+            // false — restored or purged by someone else meanwhile: neither purged nor failed
+            if (await purgeTrashedMediaWithFiles(deps, item.id)) {
+                purgedCount += 1;
+            }
+        } catch (error: unknown) {
+            failedCount += 1;
+            console.error('[Media Orchestration] Failed to purge a trashed media item:', error);
         }
-    } catch (error: unknown) {
-        console.warn(
-            '[Media Orchestration] Failed to read the address of a page thumbnail:',
-            thumbnailUrl,
-            error
-        );
-        return;
     }
 
-    await deleteFileBestEffort(publish, thumbnailUrl, '[Media Orchestration] Page thumbnail.', {
-        repeatOnFailure: true,
-    });
+    return { purgedCount, failedCount };
 }

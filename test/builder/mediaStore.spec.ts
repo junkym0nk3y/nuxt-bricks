@@ -183,7 +183,7 @@ describe('media store: доставка отказа и порядок отве�
         expect(store.items.map((item) => item.id)).toEqual([5]);
     });
 
-    it('локальная запись обесценивает уже летящий запрос списка', async () => {
+    it('локальная запись обесценивает летящий запрос списка и перезапускает его', async () => {
         const store = useMediaStore();
         store.items = [buildItem({ id: 1 }), buildItem({ id: 2 })];
 
@@ -199,6 +199,11 @@ describe('media store: доставка отказа и порядок отве�
 
         // Удаление приземлилось, пока GET летел: его ответ об удалении не знает
         apiFetcherMock.mockResolvedValueOnce(undefined);
+        // The restarted read carries the news of the displaced one: a file added elsewhere
+        apiFetcherMock.mockResolvedValueOnce({
+            success: true,
+            items: [buildItem({ id: 1 }), buildItem({ id: 3 })],
+        });
         await store.removeItem(2);
 
         resolveStale?.({
@@ -207,7 +212,18 @@ describe('media store: доставка отказа и порядок отве�
         });
         await stale;
 
-        expect(store.items.map((item) => item.id)).toEqual([1]);
+        await vi.waitFor(() => expect(store.items.map((item) => item.id)).toEqual([1, 3]));
+    });
+
+    it('загрузка не задваивает файл, который чтение списка уже принесло', async () => {
+        const store = useMediaStore();
+        // The read brought the file, and an edit of its alt landed before the upload answered
+        store.items = [buildItem({ id: 5, alt: 'закат' })];
+
+        apiFetcherMock.mockResolvedValueOnce(buildItem({ id: 5, alt: '' }));
+        await store.uploadFile(new File(['x'], 'photo.webp', { type: 'image/webp' }));
+
+        expect(store.items.map((item) => [item.id, item.alt])).toEqual([[5, 'закат']]);
     });
 
     it('индикатор загрузки снимается только после последней из параллельных', async () => {

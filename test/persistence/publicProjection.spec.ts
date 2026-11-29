@@ -32,6 +32,10 @@ function makePageRow(): IBricksPageRow {
         revision: 7,
         createdAt: '2026-07-01T00:00:00Z',
         updatedAt: '2026-07-10T00:00:00Z',
+        authorId: 3,
+        authorName: 'Oleg',
+        accessRestricted: true,
+        editorIds: [4],
     };
 }
 
@@ -40,6 +44,9 @@ describe('toPublicPageProjection: публичная проекция стран
         const projection = toPublicPageProjection(makePageRow());
         expect('thumbnailUrl' in projection).toBe(false);
         expect('revision' in projection).toBe(false);
+        // Who edits a page is nobody's business on its public address
+        expect('authorId' in projection).toBe(false);
+        expect('editorIds' in projection).toBe(false);
     });
 
     it('сохраняет публичные поля рендера', () => {

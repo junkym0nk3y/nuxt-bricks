@@ -24,7 +24,7 @@
  * every role and every kind of file; the field, where there is one, lets the address be
  * selected by hand when the clipboard refuses. The deletion stands at the end of the row
  * of fields and not in the lower right corner — that corner is left to the confirming
- * action — and it is a right of the administrator: the endpoint refuses an editor.
+ * action — and it is an editor's right, as uploading is: the endpoint refuses a viewer.
  *
  * Decisions held by the style section. The footer changes both its content and its
  * height (one hint row with nothing selected against two rows with a file), so the swap
@@ -94,7 +94,7 @@ const emit = defineEmits<IMediaGalleryMetaPanelEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit } = useBuilderPermissions();
 /**
  * The drafts of the fields of a file — a mechanism shared with the details panel of the
  * section: the typing, the normalization and the protection of a draft from the updates
@@ -247,7 +247,7 @@ function handleRemove(): void {
                     </div>
 
                     <BricksIconButton
-                        v-if="canDelete"
+                        v-if="canEdit"
                         icon="ta:outline-trash"
                         :label="t('bricks.common.delete')"
                         danger

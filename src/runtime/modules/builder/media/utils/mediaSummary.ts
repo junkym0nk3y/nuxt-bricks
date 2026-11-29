@@ -16,6 +16,9 @@ import type { TTranslateFn } from '../../../common/utils/i18nLabels';
 import { formatFileSize } from './formatFileSize';
 import { resolveMediaDocumentExtension } from '../../../common/utils/mediaKind';
 
+// Constants
+import { MEDIA_DOCUMENT_ICONS } from '../../../common/constants/mediaDocuments';
+
 /** Separator of the parts of the technical line */
 const SUMMARY_SEPARATOR = ' · ';
 
@@ -35,6 +38,19 @@ export function isVideoMedia(item: IMediaItem): boolean {
  */
 export function isDocumentMedia(item: IMediaItem): boolean {
     return resolveMediaDocumentExtension(item.mimeType) !== null;
+}
+
+/**
+ * The icon of a document by its format — a document has no picture of its own for a
+ * tile or a row of the table to show.
+ *
+ * @param item - The document.
+ * @returns The icon name.
+ */
+export function resolveMediaDocumentIcon(item: IMediaItem): string {
+    const extension = resolveMediaDocumentExtension(item.mimeType);
+
+    return extension ? MEDIA_DOCUMENT_ICONS[extension] : 'ta:outline-file';
 }
 
 /**

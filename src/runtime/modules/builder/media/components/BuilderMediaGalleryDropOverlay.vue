@@ -3,10 +3,13 @@
  * @description The drop target for files: it unfolds over the grid while files are
  * being dragged over the modal.
  *
- * It covers the grid alone rather than the whole of the content: the row of filters
- * has to stay visible — it is what tells which category the files will land in. The
- * fill is semi-transparent for the same reason: what the target will put them into
- * has to be readable underneath it.
+ * It covers the grid alone rather than the whole of the content: the toolbar has to
+ * stay visible. The fill is semi-transparent for the same reason: what the target will
+ * put them into has to be readable underneath it.
+ *
+ * The title names the open folder itself. Under a search the crumbs name the scope of
+ * the search rather than the folder, while the files still land in the folder — and
+ * without the name the target would hide where they go.
  *
  * The optimization parameters are printed right here: otherwise the only way to check
  * the quality the files will go with is to open the popover, and during a drag that is
@@ -37,7 +40,9 @@ import BricksFieldHint from '../../../ui/inputs/BricksFieldHint.vue';
 // #endregion
 
 // #region Props
-const props = withDefaults(defineProps<IMediaGalleryDropOverlayProps>(), {});
+const props = withDefaults(defineProps<IMediaGalleryDropOverlayProps>(), {
+    folderLabel: null,
+});
 // #endregion
 
 // #region Data
@@ -45,7 +50,11 @@ const { t } = useI18n();
 // #endregion
 
 // #region Computed
-const title = computed<string>(() => t('bricks.media.upload.dropNow', { count: props.fileCount }));
+const title = computed<string>(() =>
+    props.folderLabel
+        ? t('bricks.media.upload.dropNowTo', { name: props.folderLabel, count: props.fileCount })
+        : t('bricks.media.upload.dropNow', { count: props.fileCount })
+);
 const hint = computed<string>(
     () =>
         `${t('bricks.media.sizeHint', {

@@ -9,7 +9,7 @@ import { isMediaListResponse } from './requestErrors';
 // #endregion
 
 // #region Data
-/** Refusal by rights: a role below administrator has no import and never will */
+/** Refusal by rights: a viewer has no import and never will */
 const FORBIDDEN_STATUS = 403;
 // #endregion
 
@@ -18,15 +18,15 @@ const FORBIDDEN_STATUS = 403;
  * the publish storage.
  *
  * Why this is a POST of its own and not the list endpoint doing the import itself —
- * see `server/api/bricks/media/import.post.ts`, where that history and the `admin`
+ * see `server/api/bricks/media/import.post.ts`, where that history and the `editor`
  * requirement are written down.
  *
  * The refusal is not shown to the user — an import is not what the gallery was
- * opened for — but the outcomes differ. 403 is final: an observer and an editor have
- * no such right, and repeating a forbidden POST on every opening of an empty gallery
+ * opened for — but the outcomes differ. 403 is final: a viewer has no such right,
+ * and repeating a forbidden POST on every opening of an empty gallery
  * is pointless. The rest (a broken connection, a 5xx, an unrecognized response) count
  * as temporary: reducing them to the same "do not try again" would mean that a single
- * network failure leaves an administrator with an empty gallery until the page is
+ * network failure leaves an editor with an empty gallery until the page is
  * reloaded.
  *
  * @param apiFetcher - The bricks-API client.

@@ -35,8 +35,9 @@ export interface IBuilderContextOptions {
     /**
      * Право правки роли (дефолт — есть). `false` поднимает связку так, как её
      * видит наблюдатель: черновики не читаются и не пишутся вовсе.
+     * A ref lets a case give the right back in the middle of a session.
      */
-    canEdit?: boolean;
+    canEdit?: boolean | Ref<boolean>;
     /**
      * Владелец черновиков (дефолт — `TEST_DRAFT_PRINCIPAL`). Передаётся явно там,
      * где проверяется разделение черновиков между учётками.

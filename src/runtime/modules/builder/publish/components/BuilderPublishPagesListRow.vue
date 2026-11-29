@@ -14,9 +14,14 @@
  * the media library) — with a blue pill every unpublished page shouted an accent even
  * though the dot next to it already carries the status. The copy and the template are
  * both a creation of a record, so they are available to an editor and above, and the
- * deletion to an administrator only; the template action stands between the copy and
- * the deletion, because both of its neighbors create or destroy an entity rather than
- * edit the current one.
+ * deletion to the author of the page and to an admin; the template action stands between
+ * the copy and the deletion, because both of its neighbors create or destroy an entity
+ * rather than edit the current one.
+ *
+ * A page closed to this editor carries the "View only" pill with a lock instead of the
+ * pencil: the pencil would lead into a builder where nothing is saved. The copy stays —
+ * it is the way to work with such a page. The pill is not drawn for a viewer, who edits
+ * nothing anyway, nor for an admin, who edits everything.
  *
  * Decisions held by the style section: the look of the surface comes from the kit
  * (`BricksSurfaceCard`), so what is left here is the layout of the row and what it
@@ -37,6 +42,8 @@ import type { IPublishPagesListRowProps, IPublishPagesListRowEmits } from '../ty
 
 // Utils
 import { formatPageDate } from '../../../common/utils/bricks/dates';
+import { isPageClosedToEditor, resolvePageAuthorKind } from '../utils/pageAccessView';
+import { canDeletePage, readPageAccessFields } from '../../../common/utils/pageAccess';
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
 import { getPublishedPagePath } from '../../../common/utils/bricks/routePaths';
 
@@ -67,7 +74,7 @@ const emit = defineEmits<IPublishPagesListRowEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit, viewer } = useBuilderPermissions();
 // #endregion
 
 // #region Computed
@@ -77,6 +84,36 @@ const { canEdit, canDelete } = useBuilderPermissions();
 const formattedDate = computed<string>(() =>
     formatPageDate(props.page.updatedAt || props.page.createdAt)
 );
+
+const isClosedToMe = computed<boolean>(() => isPageClosedToEditor(viewer.value, props.page));
+
+/** An admin deletes any page, an editor the one they are the author of */
+const canDelete = computed<boolean>(() =>
+    canDeletePage(viewer.value, readPageAccessFields(props.page))
+);
+
+/**
+ * The meta line at the right: who keeps the page and when it changed. Without accounts
+ * (the basic mode) nobody is an author, and the line says "Updated" as it did before
+ * there were authors; with them, a page with no author shows the date alone.
+ */
+const metaText = computed<string>(() => {
+    if (viewer.value.userId === null) {
+        return t('bricks.publish.dashboard.row.updated', { date: formattedDate.value });
+    }
+
+    const kind = resolvePageAuthorKind(viewer.value, props.page);
+
+    if (kind === 'none') {
+        return formattedDate.value;
+    }
+
+    return t('bricks.publish.dashboard.row.byAuthor', {
+        author:
+            kind === 'self' ? t('bricks.publish.dashboard.row.you') : (props.page.authorName ?? ''),
+        date: formattedDate.value,
+    });
+});
 
 /**
  * The status label — the accessible name of the dot at the start of the row. The
@@ -194,17 +231,20 @@ function handleDelete(): void {
                 <BricksBadge v-if="!props.page.published" tone="muted">
                     {{ t('bricks.publish.dashboard.row.draft') }}
                 </BricksBadge>
+                <BricksBadge v-if="isClosedToMe" tone="quiet" shape="pill">
+                    <BricksIcon icon="ta:outline-lock" />
+                    {{ t('bricks.publish.dashboard.row.readOnly') }}
+                </BricksBadge>
             </div>
             <span :class="$style.pagename">{{ pageAddressPath }}</span>
             <p :class="$style.description">{{ props.page.description }}</p>
         </div>
 
-        <span :class="$style.date">
-            {{ t('bricks.publish.dashboard.row.updated', { date: formattedDate }) }}
-        </span>
+        <span :class="$style.date">{{ metaText }}</span>
 
         <div :class="$style.actions" @click.stop>
             <BricksIconButton
+                v-if="!isClosedToMe"
                 icon="ta:outline-pencil"
                 :label="t('bricks.publish.dashboard.row.edit')"
                 @click="handleEdit"

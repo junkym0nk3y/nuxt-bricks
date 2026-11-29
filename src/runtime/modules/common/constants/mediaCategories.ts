@@ -31,6 +31,13 @@ export const MEDIA_CATEGORY_SLUG_MAX_LENGTH = 50;
 export const MEDIA_CATEGORY_LABEL_MAX_LENGTH = 50;
 
 /**
+ * Maximum length of a folder description: a note on what lies in the folder and by which
+ * rules, not a document. The card and the list row show one line of it, the open folder
+ * the whole of it.
+ */
+export const MEDIA_CATEGORY_DESCRIPTION_MAX_LENGTH = 500;
+
+/**
  * Brings a category caption to the slug of the `VARCHAR(50)` column.
  *
  * @param label - Caption entered by the user.

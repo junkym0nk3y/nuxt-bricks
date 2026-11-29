@@ -52,15 +52,15 @@ describe('useBuilderPermissions: права по роли сессии', () => {
     it('берёт роль из контекста запроса и не зовёт загрузчик', async () => {
         requestContext.role = 'editor';
 
-        const { canEdit, canDelete, isRoleKnown, ensureRole } = useBuilderPermissions();
+        const { canEdit, canDeleteTemplates, isRoleKnown, ensureRole } = useBuilderPermissions();
         const fetchRole = vi.fn();
 
         await ensureRole(fetchRole);
 
         expect(isRoleKnown.value).toBe(true);
         expect(canEdit.value).toBe(true);
-        // Удаление страниц, версий и медиа остаётся администратору
-        expect(canDelete.value).toBe(false);
+        // Удаление шаблонов остаётся администратору
+        expect(canDeleteTemplates.value).toBe(false);
         expect(fetchRole).not.toHaveBeenCalled();
     });
 
@@ -72,7 +72,7 @@ describe('useBuilderPermissions: права по роли сессии', () => {
         expect(isRoleKnown.value).toBe(false);
         expect(canEdit.value).toBe(false);
 
-        await ensureRole(async () => 'admin');
+        await ensureRole(async () => ({ role: 'admin', id: 1 }));
 
         expect(canEdit.value).toBe(true);
     });
@@ -95,13 +95,13 @@ describe('useBuilderPermissions: права по роли сессии', () => {
     it('в basic-режиме даёт полные права без запроса: учёток там нет вовсе', async () => {
         runtimePublicConfig.bricksAuthMode = 'basic';
 
-        const { canDelete, isRoleKnown, ensureRole } = useBuilderPermissions();
+        const { canDeleteTemplates, isRoleKnown, ensureRole } = useBuilderPermissions();
         const fetchRole = vi.fn();
 
         await ensureRole(fetchRole);
 
         expect(isRoleKnown.value).toBe(true);
-        expect(canDelete.value).toBe(true);
+        expect(canDeleteTemplates.value).toBe(true);
         expect(fetchRole).not.toHaveBeenCalled();
     });
 
@@ -109,9 +109,9 @@ describe('useBuilderPermissions: права по роли сессии', () => {
         requestContext.role = 'admin';
         runtimePublicConfig.bricksAuthAllowUserManagement = false;
 
-        const { canDelete, canManageUsers } = useBuilderPermissions();
+        const { canDeleteTemplates, canManageUsers } = useBuilderPermissions();
 
-        expect(canDelete.value).toBe(true);
+        expect(canDeleteTemplates.value).toBe(true);
         expect(canManageUsers.value).toBe(false);
     });
 

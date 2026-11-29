@@ -3,7 +3,7 @@ import {
     useBricksPublishAdapter,
     useBricksStorageAdapter,
 } from '../../../modules/persistence/server/registry';
-import { cleanupPageThumbnail } from '../../../modules/persistence/server/utils/mediaOrchestration';
+import { assertCanDeletePage } from '../../../modules/persistence/server/utils/pageAccessGuard';
 import { prunePageThumbnails } from '../../../modules/persistence/server/utils/pageThumbnails';
 import {
     requireNumericId,
@@ -19,18 +19,27 @@ import {
  * URLs: a page has as many frames as it has versions, and a single URL taken from
  * its row would leave the rest orphaned. The protection of recent uploads is
  * lifted here — a deleted page will get no further cleanup pass, and a deferred
- * file would stay in the storage forever. The `thumbnailUrl` itself is collected
- * by a separate call: the field is writable through PATCH, and a value outside
- * the page's own prefixes is invisible to the prefix cleanup.
+ * file would stay in the storage forever.
+ *
+ * The `thumbnailUrl` of the row is deliberately not deleted on its own: the field is
+ * writable through PATCH, so it may name any object of the bucket — another page's
+ * frame, a template preview, an avatar. Deleting it would let an editor who deletes
+ * their own page delete whatever they wrote there. The frames the builder writes
+ * always lie under the page's own prefixes, and the prefix cleanup takes them.
+ *
+ * An editor deletes only the pages they are the author of, an admin any (403
+ * `PAGE_ACCESS_DENIED` otherwise): the role lets an editor through the access matrix, and
+ * the page narrows it here.
  */
 export default defineEventHandler(async (event) => {
     const id = requireNumericId(event);
 
     try {
         const storage = useBricksStorageAdapter();
-        const page = await storage.getPage(id);
 
-        if (!page || !(await storage.deletePage(id))) {
+        await assertCanDeletePage(event, storage, id);
+
+        if (!(await storage.deletePage(id))) {
             throw createError({
                 statusCode: 404,
                 statusMessage: 'Page not found',
@@ -39,7 +48,6 @@ export default defineEventHandler(async (event) => {
 
         const publish = useBricksPublishAdapter();
         await prunePageThumbnails(publish, id, [], { includeRecentUploads: true });
-        await cleanupPageThumbnail(publish, page.thumbnailUrl);
 
         return { success: true };
     } catch (error: unknown) {

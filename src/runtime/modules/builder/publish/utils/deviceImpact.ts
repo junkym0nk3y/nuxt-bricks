@@ -81,10 +81,11 @@ export function describeAbsorbedRange(
  * gone.
  *
  * Needed where the schema is not in the builder store yet but sits in the page
- * creation form: the watcher of the composition root cleans up the open page only,
- * while the removal confirmation promises to remove the overrides of the device at
- * the moment of a creation too. Without this the page would be created carrying
- * exactly what was promised to be removed.
+ * creation form: the devices window of the editor cleans up the open page only
+ * (`BuilderShellSidebarPublishView.handleSaveDevices`), while the removal confirmation
+ * promises to remove the overrides of the device at the moment of a creation too.
+ * Without this the page would be created carrying exactly what was promised to be
+ * removed.
  *
  * The schema comes back by the same reference when there is nothing to remove —
  * the caller does not have to guess whether anything changed.

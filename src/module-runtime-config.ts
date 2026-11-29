@@ -351,6 +351,15 @@ export function applyBricksRuntimeConfig(
     // (`DEFAULT_SCHEMA_IMAGE_HOSTS`), so an installation that says nothing keeps it
     publicConfig.bricksMedia = defu(publicConfig.bricksMedia as object | undefined, options.media);
 
+    // The optional sections of the page settings: a pure interface toggle, public for the
+    // client to draw by it. Off unless an option says otherwise; the nested key gives the
+    // runtime override `NUXT_PUBLIC_BRICKS_PAGE_SETTINGS_<SECTION>`
+    publicConfig.bricksPageSettings = defu(
+        publicConfig.bricksPageSettings as object | undefined,
+        options.pageSettings,
+        { routing: false, navigation: false }
+    );
+
     applyBricksAuthRuntimeConfig(runtimeConfig, publicConfig, options);
 
     // The data backend mode is build-time: resolved from the merged options+env;

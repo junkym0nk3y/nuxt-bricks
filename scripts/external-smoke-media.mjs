@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * The media half of the external smoke lifecycle: the categories, the multipart upload,
- * the bucket import, the point lookup of the proxy and the deletion — plus the two
- * checks of the registration contract that have no browser-facing route at all.
+ * the bucket import, the point lookup of the proxy and the trash — plus the two checks of
+ * the registration contract that have no browser-facing route at all.
  *
  * Split out of the main script for the plain reason of size, the way the fake backend
  * was: the page lifecycle and the media lifecycle no longer fit one file.
@@ -148,11 +148,12 @@ export async function runMediaLifecycle({
         `the library must keep the single row with its id after the import: ${JSON.stringify(importedItems)}`
     );
 
-    // Deleting a category reports how many files were left without one: the number is
-    // shown to a person, and a `204` or a bare flag would leave the adapter parsing an
-    // empty body
+    // Deleting a category with its files reports where they went: the numbers are shown
+    // to a person, and a `204` or a bare flag would leave the adapter parsing an empty
+    // body. The trashed file keeps the label of the folder and loses the slug — the
+    // folder is gone, and a restore brings the file back to the root
     const deletedCategory = await fetch(
-        `${serverOrigin}/api/bricks/media/categories/${CATEGORY_SLUG}`,
+        `${serverOrigin}/api/bricks/media/categories/${CATEGORY_SLUG}?files=trash`,
         { method: 'DELETE', headers: authHeaders() }
     );
     const deletedCategoryBody = await deletedCategory.text();
@@ -160,9 +161,15 @@ export async function runMediaLifecycle({
         deletedCategory.ok,
         `category deletion expected 2xx, got ${deletedCategory.status} ${deletedCategoryBody}`
     );
+    const deletedCounts = JSON.parse(deletedCategoryBody);
     assertOk(
-        JSON.parse(deletedCategoryBody).clearedCount === 1,
-        `the deletion must report the one file it cleared, got ${deletedCategoryBody}`
+        deletedCounts.trashedCount === 1 && deletedCounts.clearedCount === 0,
+        `the deletion must report the one file it trashed, got ${deletedCategoryBody}`
+    );
+    assertOk(
+        backend.state.mediaTrash.get(media.id)?.trashedCategoryLabel === CATEGORY_LABEL &&
+            backend.state.media.get(media.id)?.category === null,
+        'the trashed file must keep the label of its folder and lose the slug'
     );
 
     // A repeat of the registration with a category that has just been deleted: the
@@ -279,17 +286,66 @@ export async function runMediaLifecycle({
         'the media proxy read the whole media list instead of the point lookup'
     );
 
-    // Deleting media: the local orchestration is file-first, the backend gets metadata only
-    const deleted = await fetch(`${serverOrigin}/api/bricks/media/${media.id}`, {
+    await runTrashLifecycle({ backend, serverOrigin, authHeaders, mediaId: media.id });
+}
+
+/**
+ * The trash of the external contract, on the file the folder deletion has just trashed:
+ * restore → delete into the trash → purge.
+ *
+ * @param {object} context - The fake backend, the address and the trashed file.
+ * @param {ReturnType<
+ *   typeof import('./external-smoke-backend.mjs').createFakeExternalBackend
+ * >} context.backend - The fake external backend with its journal and storage.
+ * @param {string} context.serverOrigin - Origin of the consumer server.
+ * @param {() => Record<string, string>} context.authHeaders - Headers of an authorized request.
+ * @param {number} context.mediaId - The trashed file.
+ * @returns {Promise<void>} Resolves when the trash contract is green.
+ */
+async function runTrashLifecycle({ backend, serverOrigin, authHeaders, mediaId }) {
+    const restored = await fetch(`${serverOrigin}/api/bricks/media/${mediaId}/restore`, {
+        method: 'POST',
+        headers: authHeaders(),
+    });
+    const restoredBody = await restored.text();
+    assertOk(restored.ok, `restore expected 2xx, got ${restored.status} ${restoredBody}`);
+    assertOk(
+        JSON.parse(restoredBody).category === null && !backend.state.mediaTrash.has(mediaId),
+        `the restored file must come back to the root: ${restoredBody}`
+    );
+
+    // Deleting media moves it to the trash: the backend gets the name of the one who
+    // deleted, keeps the row, and its list stops showing the file
+    const deleted = await fetch(`${serverOrigin}/api/bricks/media/${mediaId}`, {
         method: 'DELETE',
         headers: authHeaders(),
     });
     assertOk(deleted.ok, `media delete expected 2xx, got ${deleted.status}`);
+    const trashRequest = backend.requests.find(
+        (item) => item.method === 'DELETE' && item.path === `${BACKEND_BASE_PATH}/media/${mediaId}`
+    );
     assertOk(
-        backend.requests.some(
-            (item) =>
-                item.method === 'DELETE' && item.path === `${BACKEND_BASE_PATH}/media/${media.id}`
-        ),
-        'the fake backend got no DELETE {base}/media/:id'
+        trashRequest?.body !== null &&
+            typeof trashRequest?.body === 'object' &&
+            'deletedByName' in trashRequest.body,
+        'the fake backend got no DELETE {base}/media/:id with the name of the one who deleted'
+    );
+    const listed = await fetch(`${serverOrigin}/api/bricks/media`, { headers: authHeaders() });
+    const listedBody = await listed.text();
+    assertOk(
+        listed.ok && !JSON.parse(listedBody).items.some((item) => item.id === mediaId),
+        `the list must not show a trashed file: ${listedBody}`
+    );
+
+    // The purge deletes the objects first and the record after: the backend gets the
+    // record only once storage has let the file go
+    const purged = await fetch(`${serverOrigin}/api/bricks/media/trash/${mediaId}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+    });
+    assertOk(purged.ok, `purge expected 2xx, got ${purged.status} ${await purged.text()}`);
+    assertOk(
+        !backend.state.media.has(mediaId) && !backend.state.mediaTrash.has(mediaId),
+        'the purge must delete the record on the backend'
     );
 }

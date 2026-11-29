@@ -9,6 +9,7 @@
  */
 import type { IBricksUserSummary, TBricksUserRole } from '../../common/types/auth';
 import type { TAuthUserCreateRejection } from './authUserCreate';
+import type { IUpdatePagePayload } from '../../common/types/bricks-api';
 
 /**
  * An account row out of `bricks_users` before the dates are normalized: node-postgres
@@ -109,6 +110,29 @@ export interface IPostgresErrorLike {
      * by it.
      */
     constraint?: unknown;
+}
+
+/** Carries a parameterized statement: the SQL text and its values in the order of `$n` */
+export interface IPostgresStatement {
+    sql: string;
+    values: unknown[];
+}
+
+/** Describes a write of a page under a lock on its row (`writeLockedPage`) */
+export interface ILockedPageWrite {
+    /** The page identifier. */
+    id: number;
+    /** The changed fields + an optional expectedRevision. */
+    payload: IUpdatePagePayload;
+    /** The account that writes and may become the author; null — none to name. */
+    claimAuthorId: number | null;
+    /**
+     * The UPDATE with no naming, already assembled by the caller: a page that has an author
+     * is written with it as is, and the schema is not serialized a second time under the lock.
+     */
+    plainUpdate: IPostgresStatement;
+    /** How many versions to keep; 0 — no snapshot for this write. */
+    versionsLimit: number;
 }
 
 export interface IPostgresPoolConfig {

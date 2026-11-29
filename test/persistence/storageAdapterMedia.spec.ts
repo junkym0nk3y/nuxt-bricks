@@ -302,3 +302,93 @@ describe('postgresMediaMethods: что считается доказанным �
         ).rejects.not.toBeInstanceOf(BricksStorageWriteRejectedError);
     });
 });
+
+describe('postgresMediaMethods: корзина', () => {
+    beforeEach(() => {
+        queryMock.mockReset();
+        queryOneMock.mockReset();
+        withTransactionMock.mockReset();
+    });
+
+    /**
+     * Runs the transaction callbacks over a query mock.
+     *
+     * @param txQuery - The query of the fake transaction.
+     */
+    function runTransactionsOn(txQuery: ReturnType<typeof vi.fn>): void {
+        withTransactionMock.mockImplementation(
+            async (fn: (tx: typeof txQuery) => Promise<unknown>) => fn(txQuery)
+        );
+    }
+
+    it('библиотека и правка не видят корзину, поиск по url — видит', async () => {
+        queryMock.mockResolvedValue([]);
+        queryOneMock.mockResolvedValue(null);
+
+        const media = createPostgresMediaMethods();
+        await media.listMedia();
+        await media.updateMedia(3, { alt: 'x' });
+        await media.getMediaByUrl('https://storage.example.com/a.webp');
+
+        expect(queryMock.mock.calls[0][0]).toContain('WHERE deleted_at IS NULL');
+        expect(queryOneMock.mock.calls[0][0]).toContain('AND deleted_at IS NULL');
+        // A trashed object is still served to the pages that use it
+        expect(queryOneMock.mock.calls[1][0]).not.toContain('deleted_at');
+    });
+
+    it('удаление папки: живые файлы уходят в корзину с её подписью или в корень', async () => {
+        const txQuery = vi.fn();
+        runTransactionsOn(txQuery);
+        txQuery
+            .mockResolvedValueOnce([{ label: 'Промо' }]) // the folder lock
+            .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]) // the files
+            .mockResolvedValueOnce([]); // the folder
+
+        const media = createPostgresMediaMethods();
+
+        await expect(
+            media.deleteMediaCategory('promo', { files: 'trash', deletedByName: 'Анна' })
+        ).resolves.toEqual({ clearedCount: 0, trashedCount: 2 });
+
+        const [trashSql, trashParams] = txQuery.mock.calls[1] as [string, unknown[]];
+        expect(trashSql).toContain('deleted_at = NOW()');
+        // Files already in the trash keep the note of their own deletion
+        expect(trashSql).toContain('AND deleted_at IS NULL');
+        expect(trashParams).toEqual(['promo', 'Анна', 'Промо']);
+
+        txQuery.mockReset();
+        txQuery
+            .mockResolvedValueOnce([{ label: 'Промо' }])
+            .mockResolvedValueOnce([{ id: 1 }])
+            .mockResolvedValueOnce([]);
+
+        await expect(
+            media.deleteMediaCategory('promo', { files: 'root', deletedByName: 'Анна' })
+        ).resolves.toEqual({ clearedCount: 1, trashedCount: 0 });
+        expect(txQuery.mock.calls[1][0]).toContain('SET category = NULL');
+    });
+
+    it('окончательное удаление: строка заблокирована, отказ хранилища её сохраняет', async () => {
+        const txQuery = vi.fn();
+        runTransactionsOn(txQuery);
+        txQuery.mockResolvedValueOnce([{ id: 4, url: 'https://storage.example.com/a.webp' }]);
+
+        const media = createPostgresMediaMethods();
+        const refused = new Error('s3 down');
+
+        await expect(media.purgeTrashedMedia(4, () => Promise.reject(refused))).rejects.toBe(
+            refused
+        );
+        // A restore waits on this lock instead of reviving a record whose object is gone
+        expect(txQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+        expect(txQuery).toHaveBeenCalledTimes(1);
+
+        txQuery.mockReset();
+        txQuery.mockResolvedValueOnce([{ id: 4 }]).mockResolvedValueOnce([]);
+        const removeFiles = vi.fn(() => Promise.resolve());
+
+        await expect(media.purgeTrashedMedia(4, removeFiles)).resolves.toBe(true);
+        expect(removeFiles).toHaveBeenCalledTimes(1);
+        expect(txQuery.mock.calls[1][0]).toContain('DELETE FROM bricks_media');
+    });
+});

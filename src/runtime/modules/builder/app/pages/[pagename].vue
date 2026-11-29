@@ -26,6 +26,8 @@ import { useBuilderDraftPersistence } from '../composables/useBuilderDraftPersis
 import { useBuilderSessionAddressSync } from '../composables/useBuilderSessionAddressSync';
 import { useBuilderTemplateSave } from '../composables/useBuilderTemplateSave';
 import { useBuilderPublishToggle } from '../composables/useBuilderPublishToggle';
+import { useBuilderSchemaImport } from '../composables/useBuilderSchemaImport';
+import { useBuilderPageLock } from '../composables/useBuilderPageLock';
 import { useBuilderToast } from '../../core/composables/useBuilderToast';
 import { useBuilderPermissions } from '../../core/composables/useBuilderPermissions';
 import { usePropertiesPanelAvailability } from '../../core/composables/usePropertiesPanelAvailability';
@@ -49,6 +51,7 @@ import TheBuilderCanvas from '../../canvas/viewport/components/TheBuilderCanvas.
 import TheBuilderLoader from '../components/TheBuilderLoader.vue';
 import TheBuilderSessionError from '../components/TheBuilderSessionError.vue';
 import TheBuilderDraftRestoreModal from '../components/TheBuilderDraftRestoreModal.vue';
+import TheBuilderPageAccessBar from '../components/TheBuilderPageAccessBar.vue';
 import BricksToast from '../../../ui/feedback/BricksToast.vue';
 
 // The windows are lazy chunks. The ones below a `v-if` need that condition as much
@@ -107,7 +110,7 @@ const { profile, ensureProfile } = useAuthProfile();
 const profileModal = useAuthProfileModal();
 
 await ensureProfile();
-await ensureRole(() => Promise.resolve(profile.value?.role ?? null));
+await ensureRole(() => Promise.resolve(profile.value));
 
 // The owner of the drafts, one value for all three consumers of them: written under
 // one principal and removed under another, a draft would come back on the next visit
@@ -270,6 +273,16 @@ useBuilderDraftPersistence({
     canEdit,
     draftPrincipal,
 });
+
+// The lock over a page closed to this editor. In place before the session opens (on
+// mount): the opening reads the draft by the editing right right after writing the fresh
+// access of the page, and the lock has to follow that write by then.
+//
+// After the autosave, and on purpose: the cleanups of a scope run in the order they were
+// registered, and the autosave writes its last word as the page leaves. A lock let go
+// first handed that write the editing right back, and over a canvas equal to the saved
+// version it removed the draft the locked session had never read
+const { lockedPage } = useBuilderPageLock({ isSessionReady });
 useBuilderSessionAddressSync({ renameSession, isSessionReady });
 
 // A template out of the canvas: the source, the session guard and the form
@@ -278,6 +291,16 @@ const templateSave = useBuilderTemplateSave({ isSessionReady, showToast });
 // The publication switch of the publish settings: it writes at once, and its outcome
 // belongs to the session it started in
 const { handleTogglePublished } = useBuilderPublishToggle({ sessionToken, showToast });
+
+// The schema transfer of the publish settings: a picked file goes through the image
+// resolver of the page and onto the canvas
+const { handleImportSchema } = useBuilderSchemaImport({
+    schemaImport,
+    sessionToken,
+    isSessionReady,
+    canEdit,
+    showToast,
+});
 
 // The properties panel on the right is mounted below by `canEdit`: an editing
 // surface is taken away from an observer whole rather than dimmed field by field.
@@ -353,6 +376,13 @@ onBeforeUnmount(() => {
             @logout="handleLogout"
         />
 
+        <TheBuilderPageAccessBar
+            v-if="lockedPage"
+            :inert="isBuilderLocked"
+            :page="lockedPage"
+            @open-page="handleSelectPage"
+        />
+
         <div :class="$style.content">
             <div :class="$style.workspace" :inert="isWorkspaceLocked">
                 <BuilderShellToolbarVerticalNav
@@ -375,9 +405,11 @@ onBeforeUnmount(() => {
                     :skipped-bricks="skippedBricks"
                     :is-library-load-failed="isComponentLibraryLoadFailed"
                     :is-library-loading="isComponentLibraryLoading"
+                    :is-schema-importing="schemaImport.isImporting.value"
                     @open-media-gallery="handleOpenMediaGallery"
                     @retry-library="handleRetryComponentLibrary"
                     @toggle-published="handleTogglePublished"
+                    @import-schema="handleImportSchema"
                 />
 
                 <TheBuilderShellSidebarPropertiesPanel

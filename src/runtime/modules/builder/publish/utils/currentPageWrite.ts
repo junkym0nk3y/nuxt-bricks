@@ -15,6 +15,7 @@ import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
 import { generateCopyPagename } from './slugify';
 import { publishPageRequest } from './publishApi';
+import { isPageAccessDeniedError } from './requestErrors';
 
 /**
  * Whether the session the request went out from is still the current one. With no
@@ -135,6 +136,11 @@ export async function runPublishCurrentPage(
     // draft among other places (`JSON.parse` with no type checking), so a
     // non-string field reaching the validator is not a hypothesis
     try {
+        // The mark speaks of this write alone, so it goes before the validation: a form
+        // refused by it sends nothing, and a mark left from an earlier refusal would answer
+        // for the form as "the author has closed the page"
+        store.pageAccessDenied = false;
+
         if (!store.validateCurrentFormState()) {
             return null;
         }
@@ -158,6 +164,7 @@ export async function runPublishCurrentPage(
         // after the navigation would write its error into somebody else's form
         if (isInitiatorCurrent(options)) {
             store.generalError = (error as Error)?.message || failedMessage;
+            store.pageAccessDenied = isPageAccessDeniedError(error);
         }
 
         return null;

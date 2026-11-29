@@ -19,6 +19,10 @@
  * whole tile used to be light, and in the dark theme a dozen white cards read as a wall
  * of light.
  *
+ * The frame of a selected tile takes the color of the text rather than the accent: the
+ * blue one got lost against the ground of the view and against the pictures themselves.
+ * Black in the light theme and white in the dark one stands out from both.
+ *
  * A tile is a cell of a `grid` rather than an `option` of a listbox: it picks a file
  * AND carries an action of its own, the full-screen button in its corner. A listbox
  * option is not allowed to contain interactive content — measured: axe answers
@@ -49,6 +53,10 @@
  * the name survive it, which was measured before the markup was built. One row for
  * every cell is deliberate: the number of visual columns is set by the width of the
  * area, so a DOM row would be a fiction that breaks at the first resize.
+ *
+ * The folder cards (the `folders` slot) stand after the upload tile, ahead of the files,
+ * and outside the `grid` role: a card opens a folder rather than picking a file. A file
+ * tile is the source of a move onto a folder, for a role with the right to write only.
  *
  * The upload tile stands as the first cell: the modal has no permanent upload zone, and
  * the entry point is obliged to stay visible. In the grid it cannot "collapse" — its
@@ -97,13 +105,12 @@ import {
     formatMediaFormatName,
     isDocumentMedia,
     isVideoMedia,
+    resolveMediaDocumentIcon,
 } from '../utils/mediaSummary';
-import { resolveMediaDocumentExtension } from '../../../common/utils/mediaKind';
-
-// Constants
-import { MEDIA_DOCUMENT_ICONS } from '../../../common/constants/mediaDocuments';
+import { startMediaItemDrag } from '../utils/mediaItemDrag';
 
 // Vue
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 // Composables
@@ -121,7 +128,9 @@ import BricksSkeleton from '../../../ui/feedback/BricksSkeleton.vue';
 // #endregion
 
 // #region Props
-const props = withDefaults(defineProps<IMediaGalleryGridProps>(), {});
+const props = withDefaults(defineProps<IMediaGalleryGridProps>(), {
+    uploadFolderLabel: null,
+});
 // #endregion
 
 // #region Emits
@@ -142,6 +151,15 @@ const { activeItemId, isActiveItem } = useMediaGalleryRovingFocus({
     items: () => props.items,
     selectedItemId: () => props.selectedItemId,
 });
+// #endregion
+
+// #region Computed
+/** The upload tile names the open folder: that is where the file will land */
+const uploadTileCaption = computed<string>(() =>
+    props.uploadFolderLabel
+        ? t('bricks.media.tileUploadTo', { name: props.uploadFolderLabel })
+        : t('bricks.media.tileUpload')
+);
 // #endregion
 
 // #region Methods
@@ -172,15 +190,13 @@ function onDownloadDocument(item: IMediaItem): void {
 }
 
 /**
- * The icon of a document tile, by its format.
+ * Starts the move of a file onto a folder.
  *
- * @param item - The document.
- * @returns The icon name.
+ * @param event - The `dragstart` event.
+ * @param item - The dragged file.
  */
-function resolveDocumentIcon(item: IMediaItem): string {
-    const extension = resolveMediaDocumentExtension(item.mimeType);
-
-    return extension ? MEDIA_DOCUMENT_ICONS[extension] : 'ta:outline-file';
+function onItemDragStart(event: DragEvent, item: IMediaItem): void {
+    startMediaItemDrag(event, item.id);
 }
 
 /**
@@ -207,9 +223,11 @@ function resolveThumbSrc(item: IMediaItem): string {
             @click="handleUploadRequest"
         >
             <BricksIcon :class="$style.uploadIcon" icon="ta:outline-cloud-upload" />
-            <span :class="$style.uploadLabel">{{ t('bricks.media.tileUpload') }}</span>
+            <span :class="$style.uploadLabel">{{ uploadTileCaption }}</span>
             <span :class="$style.uploadHint">{{ t('bricks.media.tileUploadHint') }}</span>
         </button>
+
+        <slot name="folders" />
 
         <div
             v-if="props.showSkeleton"
@@ -240,6 +258,7 @@ function resolveThumbSrc(item: IMediaItem): string {
                     :tab-stop-id="String(item.id)"
                     role="gridcell"
                     :aria-selected="props.selectedItemId === item.id"
+                    :draggable="canEdit"
                     :class="[
                         $style.galleryItem,
                         { [$style._selected]: props.selectedItemId === item.id },
@@ -247,6 +266,7 @@ function resolveThumbSrc(item: IMediaItem): string {
                     @click="handleSelectItem(item)"
                     @keydown.enter.self.prevent="handleSelectItem(item)"
                     @keydown.space.self.prevent="handleSelectItem(item)"
+                    @dragstart="onItemDragStart($event, item)"
                 >
                     <div :class="$style.thumb">
                         <div v-if="isVideoMedia(item)" :class="$style.videoPlaceholder">
@@ -255,7 +275,7 @@ function resolveThumbSrc(item: IMediaItem): string {
                         <div v-else-if="isDocumentMedia(item)" :class="$style.documentPlaceholder">
                             <BricksIcon
                                 :class="$style.documentIcon"
-                                :icon="resolveDocumentIcon(item)"
+                                :icon="resolveMediaDocumentIcon(item)"
                             />
                             <span :class="$style.documentFormat">
                                 {{ formatMediaFormatName(item.mimeType) }}
@@ -355,7 +375,7 @@ function resolveThumbSrc(item: IMediaItem): string {
     }
 
     &._selected {
-        border-color: var(--bricks-primary);
+        border-color: var(--bricks-base-900);
         border-width: 0.2rem;
     }
 

@@ -10,6 +10,7 @@ import {
     prunePageThumbnailsAfterUpload,
 } from '../../../../modules/persistence/server/utils/pageThumbnails';
 import { withMultipartFormData } from '../../../../modules/persistence/server/utils/multipartStream';
+import { assertCanEditPage } from '../../../../modules/persistence/server/utils/pageAccessGuard';
 import {
     THUMBNAILS_PER_MINUTE,
     THUMBNAIL_BODY_LIMIT_BYTES,
@@ -127,6 +128,12 @@ export default defineEventHandler(async (event): Promise<IThumbnailUploadRespons
                     message: 'Page not found',
                 });
             }
+
+            // The frame is a write of the page as much as its PATCH is: the upload lands
+            // under the prefix of the page and the pass after it prunes the frames of
+            // that prefix. The refused PATCH of `thumbnailUrl` came too late to stop
+            // either, so a page closed to this account is refused before both
+            await assertCanEditPage(event, storage, pageId);
 
             const optimized = await optimizeThumbnail(file);
 

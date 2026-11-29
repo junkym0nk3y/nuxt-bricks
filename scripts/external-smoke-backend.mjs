@@ -15,7 +15,7 @@ export const BACKEND_BASE_PATH = '/cms';
  * The fake external backend: an http server plus a request journal plus in-memory
  * storage.
  *
- * @returns {{ server: import('node:http').Server, requests: Array<{method: string, path: string, query: URLSearchParams, contentType: string, authorization: string, body: unknown}>, state: { pages: Map<number, Record<string, unknown>>, media: Map<number, Record<string, unknown>>, nextPageId: number, nextMediaId: number } }}
+ * @returns {{ server: import('node:http').Server, requests: Array<{method: string, path: string, query: URLSearchParams, contentType: string, authorization: string, body: unknown}>, state: { pages: Map<number, Record<string, unknown>>, media: Map<number, Record<string, unknown>>, mediaCategories: Map<string, Record<string, unknown>>, mediaTrash: Map<number, {deletedAt: string, deletedByName: string | null, trashedCategoryLabel: string | null}>, nextPageId: number, nextMediaId: number, nextMediaCategoryId: number } }}
  */
 export function createFakeExternalBackend() {
     const requests = [];
@@ -23,6 +23,9 @@ export function createFakeExternalBackend() {
         pages: new Map(),
         media: new Map(),
         mediaCategories: new Map(),
+        // The trash marks of media rows by id; a row with a mark is in the trash and
+        // stays in `media` until it is purged
+        mediaTrash: new Map(),
         nextPageId: 1,
         nextMediaId: 1,
         nextMediaCategoryId: 1,
@@ -197,20 +200,81 @@ function routePagesRequest(method, path, body, state) {
 }
 
 /**
- * The categories of the media library: GET/POST {base}/media/categories and
- * DELETE {base}/media/categories/:slug.
+ * Marks a live media row as trashed — the shared half of DELETE {base}/media/:id and of
+ * the deletion of a category with its files. The folder label is taken here, by the
+ * backend, the way the contract puts it: only the backend knows the category of the row
+ * at that moment.
+ *
+ * @param {ReturnType<typeof createFakeExternalBackend>['state']} state - The storage.
+ * @param {Record<string, unknown>} row - The live media row.
+ * @param {unknown} deletedByName - The name sent with the request.
+ */
+function trashMediaRow(state, row, deletedByName) {
+    const category = row.category ? state.mediaCategories.get(String(row.category)) : undefined;
+
+    state.mediaTrash.set(row.id, {
+        deletedAt: new Date().toISOString(),
+        deletedByName: typeof deletedByName === 'string' ? deletedByName : null,
+        trashedCategoryLabel: category?.label ?? null,
+    });
+}
+
+/**
+ * Deletes a category with what the request chose for its files (`?files=root|trash`).
+ * Every row of the category ends up with no category, the trashed ones included: the
+ * slug is gone, and a restored file comes back to the root.
+ *
+ * @param {string} slug - The category.
+ * @param {URLSearchParams} query - The query of the request.
+ * @param {unknown} body - The parsed JSON body.
+ * @param {ReturnType<typeof createFakeExternalBackend>['state']} state - The storage.
+ * @returns {{status: number, body?: unknown}} The response.
+ */
+function deleteMediaCategory(slug, query, body, state) {
+    if (!state.mediaCategories.has(slug)) {
+        return { status: 404, body: { message: 'not found' } };
+    }
+    const toTrash = query.get('files') === 'trash';
+    const deletedByName = /** @type {Record<string, unknown> | null} */ (body)?.deletedByName;
+    let clearedCount = 0;
+    let trashedCount = 0;
+    for (const row of state.media.values()) {
+        if (row.category !== slug) {
+            continue;
+        }
+        if (state.mediaTrash.has(row.id)) {
+            // Already in the trash: only the category goes
+        } else if (toTrash) {
+            trashMediaRow(state, row, deletedByName);
+            trashedCount += 1;
+        } else {
+            clearedCount += 1;
+        }
+        row.category = null;
+    }
+    // The category leaves after the files: their trash marks read its label. Every half
+    // is atomic by the contract, and the answer is JSON rather than a 204 — the adapter
+    // reads both numbers and the interface shows them
+    state.mediaCategories.delete(slug);
+    return { status: 200, body: { clearedCount, trashedCount } };
+}
+
+/**
+ * The categories of the media library: GET/POST {base}/media/categories,
+ * PATCH and DELETE {base}/media/categories/:slug.
  *
  * Apart from the files for a plain reason of size: together the two halves put the
  * routing over the complexity ceiling of the linter.
  *
  * @param {string} method - HTTP method.
  * @param {string} path - Path relative to base.
+ * @param {URLSearchParams} query - The query of the request.
  * @param {unknown} body - The parsed JSON body.
  * @param {ReturnType<typeof createFakeExternalBackend>['state']} state - The storage.
  * @returns {{status: number, body?: unknown} | null} The response, or null when the
  * route is not a category one.
  */
-function routeMediaCategoryRequest(method, path, body, state) {
+function routeMediaCategoryRequest(method, path, query, body, state) {
     // The categories go before the files: `/media/categories` would otherwise be
     // caught by nothing at all and answer 404, which is exactly what made an upload
     // into a fresh library fail — the handler reads the categories before it writes
@@ -235,6 +299,7 @@ function routeMediaCategoryRequest(method, path, body, state) {
                 id: state.nextMediaCategoryId++,
                 slug,
                 label: payload.label ?? slug,
+                description: payload.description ?? '',
                 sortOrder: state.mediaCategories.size,
             };
             state.mediaCategories.set(slug, row);
@@ -242,24 +307,74 @@ function routeMediaCategoryRequest(method, path, body, state) {
         }
     }
     const categoryMatch = path.match(/^\/media\/categories\/(.+)$/);
-    if (method === 'DELETE' && categoryMatch) {
-        const slug = decodeURIComponent(categoryMatch[1]);
-        if (!state.mediaCategories.has(slug)) {
-            return { status: 404, body: { message: 'not found' } };
+    if (!categoryMatch) {
+        return null;
+    }
+    const slug = decodeURIComponent(categoryMatch[1]);
+    if (method === 'DELETE') {
+        return deleteMediaCategory(slug, query, body, state);
+    }
+    const existing = state.mediaCategories.get(slug);
+    if (method === 'PATCH' && existing) {
+        // The slug stays: the files and the filter refer to it
+        const payload = /** @type {Record<string, unknown>} */ (body);
+        const updated = {
+            ...existing,
+            ...(payload.label === undefined ? {} : { label: payload.label }),
+            ...(payload.description === undefined ? {} : { description: payload.description }),
+        };
+        state.mediaCategories.set(slug, updated);
+        return { status: 200, body: updated };
+    }
+    return method === 'PATCH' ? { status: 404, body: { message: 'not found' } } : null;
+}
+
+/**
+ * The trash of the media library: DELETE {base}/media/:id (into the trash),
+ * GET {base}/media/trash, POST {base}/media/:id/restore and DELETE {base}/media/trash/:id.
+ *
+ * @param {string} method - HTTP method.
+ * @param {string} path - Path relative to base.
+ * @param {unknown} body - The parsed JSON body.
+ * @param {ReturnType<typeof createFakeExternalBackend>['state']} state - The storage.
+ * @returns {{status: number, body?: unknown} | null} The response, or null when the
+ * route is not a trash one.
+ */
+function routeMediaTrashRequest(method, path, body, state) {
+    if (method === 'GET' && path === '/media/trash') {
+        const items = [...state.mediaTrash.entries()]
+            .map(([id, mark]) => ({ ...state.media.get(id), ...mark }))
+            .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id - a.id);
+        return { status: 200, body: items };
+    }
+    const restoreMatch = path.match(/^\/media\/(\d+)\/restore$/);
+    if (method === 'POST' && restoreMatch) {
+        const id = Number(restoreMatch[1]);
+        return state.mediaTrash.delete(id)
+            ? { status: 200, body: state.media.get(id) }
+            : { status: 404, body: { message: 'not in the trash' } };
+    }
+    const purgeMatch = path.match(/^\/media\/trash\/(\d+)$/);
+    if (method === 'DELETE' && purgeMatch) {
+        const id = Number(purgeMatch[1]);
+        if (!state.mediaTrash.delete(id)) {
+            return { status: 404, body: { message: 'not in the trash' } };
         }
-        state.mediaCategories.delete(slug);
-        // Both halves are atomic by the contract: the category leaves the files
-        // together with itself. The answer is `{ clearedCount }` rather than a 204 or
-        // a flag — the adapter reads that number and the interface shows it, "the
-        // category is gone" and "twelve files lost their category" being two events
-        let clearedCount = 0;
-        for (const row of state.media.values()) {
-            if (row.category === slug) {
-                row.category = null;
-                clearedCount += 1;
-            }
+        state.media.delete(id);
+        return { status: 204 };
+    }
+    const mediaMatch = path.match(/^\/media\/(\d+)$/);
+    if (method === 'DELETE' && mediaMatch) {
+        const row = state.media.get(Number(mediaMatch[1]));
+        if (!row || state.mediaTrash.has(row.id)) {
+            return { status: 404, body: { message: 'no live record' } };
         }
-        return { status: 200, body: { clearedCount } };
+        trashMediaRow(
+            state,
+            row,
+            /** @type {Record<string, unknown> | null} */ (body)?.deletedByName
+        );
+        return { status: 204 };
     }
     return null;
 }
@@ -322,8 +437,7 @@ function registerMediaRow(body, state) {
 
 /**
  * The contract endpoints of media metadata: GET/POST {base}/media, the point lookup
- * GET {base}/media/by-url, DELETE {base}/media/:id, and the categories of the
- * library — GET/POST {base}/media/categories, DELETE {base}/media/categories/:slug.
+ * GET {base}/media/by-url, the trash, and the categories of the library.
  *
  * @param {string} method - HTTP method.
  * @param {string} path - Path relative to base.
@@ -334,9 +448,11 @@ function registerMediaRow(body, state) {
  * is not ours.
  */
 function routeMediaRequest(method, path, query, body, state) {
-    const categoryResponse = routeMediaCategoryRequest(method, path, body, state);
-    if (categoryResponse) {
-        return categoryResponse;
+    const nestedResponse =
+        routeMediaCategoryRequest(method, path, query, body, state) ??
+        routeMediaTrashRequest(method, path, body, state);
+    if (nestedResponse) {
+        return nestedResponse;
     }
     // The point lookup goes before the list: an absence answers `{ item: null }` and
     // not a 404, so that a consumer can tell "no such file" from an endpoint that is
@@ -346,19 +462,17 @@ function routeMediaRequest(method, path, query, body, state) {
         if (!url) {
             return { status: 400, body: { message: 'url is required' } };
         }
+        // The trash is found too: its object stays in storage until the trash is
+        // emptied, and the pages that show it keep getting it
         const found = [...state.media.values()].find((row) => row.url === url);
         return { status: 200, body: { item: found ?? null } };
     }
     if (method === 'GET' && path === '/media') {
-        return { status: 200, body: [...state.media.values()] };
+        const live = [...state.media.values()].filter((row) => !state.mediaTrash.has(row.id));
+        return { status: 200, body: live };
     }
     if (method === 'POST' && path === '/media') {
         return registerMediaRow(body, state);
-    }
-    const mediaMatch = path.match(/^\/media\/(\d+)$/);
-    if (method === 'DELETE' && mediaMatch) {
-        const deleted = state.media.delete(Number(mediaMatch[1]));
-        return deleted ? { status: 204 } : { status: 404, body: {} };
     }
     return null;
 }

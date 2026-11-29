@@ -290,4 +290,20 @@ export interface IBricksModuleOptions {
         builder?: boolean;
         publishedPages?: boolean;
     };
+    /**
+     * Optional sections of the page settings — in the builder settings, the details panel
+     * of the dashboard and the page creation modal. Both are off by default: a section is
+     * shown only when its flag is `true`.
+     * - routing — the URL prefix and the subdomain of a page;
+     * - navigation — the navigation items editor of the builder settings.
+     *
+     * A section that is off hides its fields only: what a page already holds keeps working
+     * on the published page, so turning the flag off moves no page to another address.
+     * ENV override: NUXT_PUBLIC_BRICKS_PAGE_SETTINGS_ROUTING,
+     * NUXT_PUBLIC_BRICKS_PAGE_SETTINGS_NAVIGATION.
+     */
+    pageSettings?: {
+        routing?: boolean;
+        navigation?: boolean;
+    };
 }

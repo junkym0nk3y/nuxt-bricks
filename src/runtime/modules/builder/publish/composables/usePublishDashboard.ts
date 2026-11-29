@@ -1,10 +1,12 @@
 // #region Imports
 // Types
 import type { TPublishedPageSummary } from '../../../common/types/bricks-api';
+import type { IPageAccessViewer } from '../../../common/types/pageAccess';
 import type { TPublishPagesFilter, IPublishPagesFilterCounts } from '../types/dashboard';
 
 // Utils
 import { getPageAddressKey, toPageAddress } from '../../../common/utils/bricks/pageAddress';
+import { isMyPage } from '../utils/pageAccessView';
 
 // Vue
 import { ref, computed, watch, type Ref, type ComputedRef } from 'vue';
@@ -17,7 +19,11 @@ import { DASHBOARD_LIST_SEARCH_DEBOUNCE_MS } from '../../core/constants/dashboar
 // #endregion
 
 // #region Data
-const FILTER_PREDICATES: Record<TPublishPagesFilter, (page: TPublishedPageSummary) => boolean> = {
+// "Mine" depends on who looks, so its predicate is assembled inside the composable
+const FILTER_PREDICATES: Record<
+    Exclude<TPublishPagesFilter, 'mine'>,
+    (page: TPublishedPageSummary) => boolean
+> = {
     all: () => true,
     published: (page) => page.published,
     drafts: (page) => !page.published,
@@ -30,9 +36,11 @@ const FILTER_PREDICATES: Record<TPublishPagesFilter, (page: TPublishedPageSummar
  * `pagename` and `description`.
  *
  * @param pages - The reactive page list (from the publish store).
+ * @param viewer - Who looks: the "Mine" filter keeps their pages.
  */
 export function usePublishDashboard(
-    pages: Ref<TPublishedPageSummary[]> | ComputedRef<TPublishedPageSummary[]>
+    pages: Ref<TPublishedPageSummary[]> | ComputedRef<TPublishedPageSummary[]>,
+    viewer: Ref<IPageAccessViewer> | ComputedRef<IPageAccessViewer>
 ) {
     // #region Data
     const searchQuery = ref('');
@@ -72,14 +80,22 @@ export function usePublishDashboard(
         });
     });
 
+    const predicates = computed<
+        Record<TPublishPagesFilter, (page: TPublishedPageSummary) => boolean>
+    >(() => ({
+        ...FILTER_PREDICATES,
+        mine: (page) => isMyPage(viewer.value, page),
+    }));
+
     const filterCounts = computed<IPublishPagesFilterCounts>(() => ({
         all: searchedPages.value.length,
-        published: searchedPages.value.filter(FILTER_PREDICATES.published).length,
-        drafts: searchedPages.value.filter(FILTER_PREDICATES.drafts).length,
+        mine: searchedPages.value.filter(predicates.value.mine).length,
+        published: searchedPages.value.filter(predicates.value.published).length,
+        drafts: searchedPages.value.filter(predicates.value.drafts).length,
     }));
 
     const filteredPages = computed<TPublishedPageSummary[]>(() =>
-        searchedPages.value.filter(FILTER_PREDICATES[activeFilter.value])
+        searchedPages.value.filter(predicates.value[activeFilter.value])
     );
 
     const hasAnyPages = computed<boolean>(() => pages.value.length > 0);

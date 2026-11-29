@@ -57,6 +57,7 @@ vi.mock('../../src/runtime/modules/common/composables/useApiClient', () => ({
 
 import { getBuilderDraft } from '../../src/runtime/modules/builder/publish/utils/draftStorage';
 import { usePublishStore } from '../../src/runtime/modules/builder/publish/stores/publish';
+import { useComponentsStore } from '../../src/runtime/modules/builder/core/stores/components';
 
 const buildPage = createPageBuilder({
     pagename: 'home',
@@ -248,7 +249,10 @@ describe('черновик билдера: недоступное хранили
             throw new DOMException('denied', 'SecurityError');
         });
 
-        context.session.commitSavedSnapshot(context.sessionToken.capture());
+        context.session.commitSavedSnapshot(
+            context.sessionToken.capture(),
+            useComponentsStore().exportSchema()
+        );
 
         expect(context.draftStorageUnavailableMock).toHaveBeenCalledTimes(1);
     });

@@ -198,11 +198,14 @@ describe('deleteUser: удаление учётки', () => {
             // Набор активных админов и состояние цели: удаляем редактора
             [{ id: 1 }],
             [{ id: 7, role: 'editor', isActive: true }],
+            [],
             [USER_ROW],
         ]);
 
         const deleted = await createPostgresAuthUserMethods().deleteUser(7);
 
+        // The foreign key takes the author off the pages, and their change date stays
+        expect(queries.at(-2)?.sql).toContain('bricks.keep_updated_at');
         expect(queries.at(-1)?.sql).toContain('DELETE FROM bricks_users');
         expect(queries.at(-1)?.sql).toContain('RETURNING');
         expect(deleted?.avatarUrl).toBe(USER_ROW.avatarUrl);

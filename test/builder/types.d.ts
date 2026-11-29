@@ -9,6 +9,7 @@ import type { IMediaCategory, IMediaItem } from '../../src/runtime/modules/commo
 import type {
     IMediaCategoryActionsOptions,
     IMediaCategorySelect,
+    IMediaFolderDeletionNotice,
     IMediaGallerySurface,
 } from '../../src/runtime/modules/builder/media/types/composables';
 
@@ -23,9 +24,11 @@ export interface IMediaGallerySurfaceHarness {
     surface: IMediaGallerySurface;
     categoryFilter: Ref<string>;
     searchQuery: Ref<string>;
-    /** The state at the moment the surface asked for the category filter to be dropped */
-    resetCalls: string[][];
+    /** Every folder the surface asked to open, with the search string at that moment */
+    openCalls: string[][];
     errors: string[];
+    /** Every outcome of a folder deletion the surface reported */
+    folderNotices: IMediaFolderDeletionNotice[];
     categoryActionsOptions: IMediaCategoryActionsOptions;
 }
 

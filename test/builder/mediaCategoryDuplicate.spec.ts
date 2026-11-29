@@ -1,12 +1,13 @@
 /**
  * @vitest-environment happy-dom
  *
- * Ловля дубликата при создании категории медиатеки.
+ * Catching a duplicate when a folder of the media library is created (a folder is a
+ * category).
  *
- * Уникальность сервер считает по slug'у, а не по подписи, поэтому сравнение
- * подписей пропускало пары вроде «Ёлка»/«Елка» и «Promo»/«Promo!»: POST отвечал
- * существующей категорией как успехом, поле создания закрывалось, новой
- * категории не появлялось и ошибки пользователь не видел.
+ * The server counts uniqueness by the slug rather than by the caption, so comparing
+ * captions let through pairs like "Ёлка"/"Елка" and "Promo"/"Promo!": the POST answered
+ * with the existing category as a success, the field closed, no new folder appeared and
+ * the person saw no error.
  */
 
 // #region Imports
@@ -29,7 +30,7 @@ vi.mock('vue-i18n', () => ({
 }));
 // #endregion
 
-import BuilderMediaGalleryFilters from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryFilters.vue';
+import BuilderMediaGalleryFolderNameField from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryFolderNameField.vue';
 
 // #region Helpers
 /** BricksIcon приходит из auto-import Nuxt — вне приложения его нужно подменить. */
@@ -90,19 +91,22 @@ const BricksInputStub = defineComponent({
 });
 
 /**
- * Монтирует дорожку категорий и открывает поле создания.
+ * Mounts the name field of a folder: of a new one, or of the one being renamed.
  *
- * @param categories - Уже заведённые категории.
- * @returns Обёртка компонента.
+ * @param categories - The folders already there.
+ * @param folder - The folder being renamed; null — a new folder.
+ * @returns The wrapper of the component.
  */
-async function mountWithCreateOpen(categories: IMediaCategory[]): Promise<VueWrapper> {
-    const wrapper = mount(BuilderMediaGalleryFilters, {
+async function mountWithCreateOpen(
+    categories: IMediaCategory[],
+    folder: IMediaCategory | null = null
+): Promise<VueWrapper> {
+    return mount(BuilderMediaGalleryFolderNameField, {
         props: {
-            categoryFilter: 'all',
             categories,
-            categoryCounts: {},
-            totalCount: 0,
-            isCreatingCategory: false,
+            isSaving: false,
+            layout: 'card',
+            folder,
         },
         global: {
             // BricksIcon приходит auto-import'ом — его подменяет `components`.
@@ -114,14 +118,9 @@ async function mountWithCreateOpen(categories: IMediaCategory[]): Promise<VueWra
                 BricksTooltip: BricksTooltipStub,
                 BricksInput: BricksInputStub,
                 BricksTooltipHint: true,
-                BuilderMediaGalleryCategoryTabs: true,
             },
         },
     });
-
-    await wrapper.find('button[aria-label^="bricks.media.categoryCreate"]').trigger('click');
-
-    return wrapper;
 }
 
 /**
@@ -147,7 +146,7 @@ async function typeLabel(wrapper: VueWrapper, label: string): Promise<string> {
  * @returns Категория медиатеки.
  */
 function createCategory(id: number, slug: string, label: string): IMediaCategory {
-    return { id, slug, label, sortOrder: id * 10 };
+    return { id, slug, label, description: '', sortOrder: id * 10 };
 }
 // #endregion
 
@@ -193,9 +192,9 @@ describe('Создание категории: дубликат по slug’у',
 
 describe('Создание категории: дубликат по подписи', () => {
     it('совпадение подписи ловится даже при чужом slug’е', async () => {
-        // Подпись и slug связаны только в момент создания: у категории,
-        // заведённой когда-то иначе, они разъехались, и сервер такую пару
-        // примет — в дорожке оказались бы два неразличимых чипа
+        // A label and a slug are tied only at the moment of creation: for a category
+        // made otherwise once they parted, and the server takes such a pair — the grid
+        // would get two folder cards no one could tell apart
         const wrapper = await mountWithCreateOpen([createCategory(1, 'icons', 'Иконки')]);
 
         expect(await typeLabel(wrapper, 'Иконки')).toBe('bricks.media.categoryDuplicate:Иконки');
@@ -227,7 +226,7 @@ describe('Создание категории: дубликат не отпра�
         await wrapper.find('input').setValue('Елка');
         await wrapper.find('input').trigger('keydown.enter');
 
-        expect(wrapper.emitted('create-category')).toBeUndefined();
+        expect(wrapper.emitted('submit')).toBeUndefined();
     });
 
     it('Enter на новой подписи создание эмитит', async () => {
@@ -236,6 +235,37 @@ describe('Создание категории: дубликат не отпра�
         await wrapper.find('input').setValue('Промо');
         await wrapper.find('input').trigger('keydown.enter');
 
-        expect(wrapper.emitted('create-category')).toEqual([['Промо']]);
+        expect(wrapper.emitted('submit')).toEqual([['Промо']]);
+    });
+});
+
+describe('Переименование папки', () => {
+    it('папка не дубликат самой себе: смена регистра подписи уходит как переименование', async () => {
+        const icons = createCategory(1, 'icons', 'Иконки');
+        const wrapper = await mountWithCreateOpen([icons], icons);
+
+        await wrapper.find('input').setValue('ИКОНКИ');
+        await wrapper.find('input').trigger('keydown.enter');
+
+        expect(wrapper.emitted('submit')).toEqual([['ИКОНКИ']]);
+    });
+
+    it('slug другой папки не мешает: переименование slug не меняет', async () => {
+        // The first folder was renamed from «Фото» to «Архив» and kept the slug `foto`
+        const archive = createCategory(1, 'foto', 'Архив');
+        const video = createCategory(2, 'video', 'Видео');
+        const wrapper = await mountWithCreateOpen([archive, video], video);
+
+        expect(await typeLabel(wrapper, 'Фото')).toBe('');
+    });
+
+    it('прежняя подпись ничего не отправляет и закрывает поле', async () => {
+        const icons = createCategory(1, 'icons', 'Иконки');
+        const wrapper = await mountWithCreateOpen([icons], icons);
+
+        await wrapper.find('input').trigger('keydown.enter');
+
+        expect(wrapper.emitted('submit')).toBeUndefined();
+        expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
 });

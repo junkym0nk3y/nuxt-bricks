@@ -5,9 +5,11 @@
  * `TStorageMediaMethods` in `types/adapters.d.ts`.
  */
 import { query, queryOne, withTransaction } from './client';
+import { createPostgresMediaTrashMethods } from './postgresMediaTrash';
 import {
     MEDIA_SELECT_FIELDS,
     MEDIA_CATEGORY_SELECT_FIELDS,
+    MEDIA_CATEGORY_UPDATE_FIELDS,
     MEDIA_UPDATE_FIELDS,
     buildUpdateQuery,
     isForeignKeyViolation,
@@ -22,14 +24,19 @@ import {
 import type {
     ICreateMediaPayload,
     ICreateMediaCategoryPayload,
-    TDeleteMediaCategoryResult,
     TStorageMediaMethods,
+    TUpdateMediaCategoryPayload,
     TUpdateMediaPayload,
 } from '../../types/adapters';
+import type {
+    IDeleteMediaCategoryOptions,
+    TDeleteMediaCategoryResult,
+} from '../../types/mediaTrashAdapters';
 import type { IMediaCategory, IMediaItem } from '../../../common/types/media';
 
 /**
- * Returns a media record by the file's URL, or null.
+ * Returns a media record by the file's URL, or null — a trashed one included (why —
+ * `IStorageAdapter.getMediaByUrl`).
  *
  * @param url - The file's public URL.
  * @returns The media record, or null.
@@ -139,22 +146,16 @@ function isPossibleMediaUrlConflict(error: unknown): boolean {
  */
 export function createPostgresMediaMethods(): TStorageMediaMethods {
     return {
+        ...createPostgresMediaTrashMethods(),
+
         /**
-         * Returns every media record, newest first.
+         * Returns every live media record, newest first.
          */
         async listMedia(): Promise<IMediaItem[]> {
             return query<IMediaItem>(
-                `SELECT ${MEDIA_SELECT_FIELDS} FROM bricks_media ORDER BY uploaded_at DESC`
-            );
-        },
-
-        /**
-         * Returns a media record by id, or null.
-         */
-        async getMedia(id: number): Promise<IMediaItem | null> {
-            return queryOne<IMediaItem>(
-                `SELECT ${MEDIA_SELECT_FIELDS} FROM bricks_media WHERE id = $1`,
-                [id]
+                `SELECT ${MEDIA_SELECT_FIELDS} FROM bricks_media
+            WHERE deleted_at IS NULL
+            ORDER BY uploaded_at DESC`
             );
         },
 
@@ -228,7 +229,8 @@ export function createPostgresMediaMethods(): TStorageMediaMethods {
         },
 
         /**
-         * Updates media metadata; null — the record was not found.
+         * Updates the metadata of a live record; null — the record was not found or is in
+         * the trash (a file there is not edited: it is restored first).
          */
         async updateMedia(id: number, payload: TUpdateMediaPayload): Promise<IMediaItem | null> {
             const { updates, values } = buildUpdateQuery(payload, MEDIA_UPDATE_FIELDS);
@@ -243,25 +245,13 @@ export function createPostgresMediaMethods(): TStorageMediaMethods {
                 return await queryOne<IMediaItem>(
                     `UPDATE bricks_media
             SET ${updates.join(', ')}
-            WHERE id = $${values.length}
+            WHERE id = $${values.length} AND deleted_at IS NULL
             RETURNING ${MEDIA_SELECT_FIELDS}`,
                     values
                 );
             } catch (error: unknown) {
                 throw toDomainMediaWriteError(error, payload.category);
             }
-        },
-
-        /**
-         * Deletes a media record; false — the record was not found.
-         */
-        async deleteMedia(id: number): Promise<boolean> {
-            const rows = await query<{ id: number }>(
-                'DELETE FROM bricks_media WHERE id = $1 RETURNING id',
-                [id]
-            );
-
-            return rows.length > 0;
         },
 
         /**
@@ -285,15 +275,16 @@ export function createPostgresMediaMethods(): TStorageMediaMethods {
          */
         async createMediaCategory(payload: ICreateMediaCategoryPayload): Promise<IMediaCategory> {
             const created = await queryOne<IMediaCategory>(
-                `INSERT INTO bricks_media_categories (slug, label, sort_order)
+                `INSERT INTO bricks_media_categories (slug, label, description, sort_order)
             VALUES (
                 $1,
                 $2,
+                $3,
                 (SELECT COALESCE(MAX(sort_order), 0) + 10 FROM bricks_media_categories)
             )
             ON CONFLICT (slug) DO NOTHING
             RETURNING ${MEDIA_CATEGORY_SELECT_FIELDS}`,
-                [payload.slug, payload.label]
+                [payload.slug, payload.label, payload.description]
             );
 
             if (created) {
@@ -316,33 +307,78 @@ export function createPostgresMediaMethods(): TStorageMediaMethods {
         },
 
         /**
-         * Clears the category off its files and deletes the category itself in a
-         * single transaction; null — there is no category with that slug.
+         * Deletes a category in a single transaction together with what becomes of its
+         * live files; null — there is no category with that slug.
          *
-         * The category is cleared off the files by an explicit UPDATE, even though
-         * `ON DELETE SET NULL` would do the same: the response must say how
-         * many files it touched, and no such number can be had out of a DELETE.
+         * The files are written by an explicit UPDATE, even though `ON DELETE SET NULL`
+         * would clear the category off them: the response must say how many files it
+         * touched, and no such number can be had out of a DELETE. The trashed files of the
+         * folder are left to the foreign key: they hold the label of the folder already
+         * and come back to the root.
          */
-        async deleteMediaCategory(slug: string): Promise<TDeleteMediaCategoryResult> {
+        async deleteMediaCategory(
+            slug: string,
+            options: IDeleteMediaCategoryOptions
+        ): Promise<TDeleteMediaCategoryResult> {
             return withTransaction(async (txQuery) => {
-                const existing = await txQuery<{ slug: string }>(
-                    'SELECT slug FROM bricks_media_categories WHERE slug = $1 FOR UPDATE',
+                const [category] = await txQuery<{ label: string }>(
+                    'SELECT label FROM bricks_media_categories WHERE slug = $1 FOR UPDATE',
                     [slug]
                 );
 
-                if (existing.length === 0) {
+                if (!category) {
                     return null;
                 }
 
+                if (options.files === 'trash') {
+                    const trashed = await txQuery<{ id: number }>(
+                        `UPDATE bricks_media
+                    SET deleted_at = NOW(), deleted_by_name = $2, trashed_category_label = $3
+                    WHERE category = $1 AND deleted_at IS NULL
+                    RETURNING id`,
+                        [slug, options.deletedByName, category.label]
+                    );
+
+                    await txQuery('DELETE FROM bricks_media_categories WHERE slug = $1', [slug]);
+
+                    return { clearedCount: 0, trashedCount: trashed.length };
+                }
+
                 const cleared = await txQuery<{ id: number }>(
-                    'UPDATE bricks_media SET category = NULL WHERE category = $1 RETURNING id',
+                    `UPDATE bricks_media SET category = NULL
+                WHERE category = $1 AND deleted_at IS NULL
+                RETURNING id`,
                     [slug]
                 );
 
                 await txQuery('DELETE FROM bricks_media_categories WHERE slug = $1', [slug]);
 
-                return { clearedCount: cleared.length };
+                return { clearedCount: cleared.length, trashedCount: 0 };
             });
+        },
+
+        /**
+         * Updates a category's label, description or both; null — there is no category
+         * with that slug.
+         */
+        async updateMediaCategory(
+            slug: string,
+            payload: TUpdateMediaCategoryPayload
+        ): Promise<IMediaCategory | null> {
+            const { updates, values } = buildUpdateQuery(payload, MEDIA_CATEGORY_UPDATE_FIELDS);
+
+            if (updates.length === 0) {
+                throw new Error('No fields to update');
+            }
+
+            values.push(slug);
+
+            return queryOne<IMediaCategory>(
+                `UPDATE bricks_media_categories SET ${updates.join(', ')}
+            WHERE slug = $${values.length}
+            RETURNING ${MEDIA_CATEGORY_SELECT_FIELDS}`,
+                values
+            );
         },
     };
 }

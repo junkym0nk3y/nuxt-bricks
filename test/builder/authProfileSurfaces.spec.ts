@@ -42,7 +42,7 @@ vi.mock('../../src/runtime/modules/builder/core/composables/useBuilderPermission
             role: computedRef(() => 'admin'),
             isRoleKnown: computedRef(() => true),
             canEdit: computedRef(() => true),
-            canDelete: computedRef(() => true),
+            canDeleteTemplates: computedRef(() => true),
             canManageUsers: computedRef(() => true),
             canChangePassword: computedRef(() => true),
             ensureRole: vi.fn(),

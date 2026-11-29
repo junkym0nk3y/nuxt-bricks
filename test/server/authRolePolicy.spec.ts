@@ -19,7 +19,7 @@ import { normalizePathTrailingSlash } from '../../src/runtime/modules/common/uti
  * применима (собственный профиль, управление учётками, POST-ручки чтения).
  */
 describe('rolePolicy: минимальный доступ по пути и методу', () => {
-    it('отдаёт удаление администратору, прочие записи — редактору, чтение — наблюдателю', () => {
+    it('отдаёт записи редактору, чтение — наблюдателю, удаление шаблона — администратору', () => {
         expect(resolveRequiredAccess('/api/bricks/1', 'GET')).toBe('viewer');
         expect(resolveRequiredAccess('/api/bricks/media', 'GET')).toBe('viewer');
         expect(resolveRequiredAccess('/api/bricks/1/versions', 'HEAD')).toBe('viewer');
@@ -30,11 +30,26 @@ describe('rolePolicy: минимальный доступ по пути и ме�
         expect(resolveRequiredAccess('/api/bricks/media/upload', 'POST')).toBe('editor');
         expect(resolveRequiredAccess('/api/bricks/media/categories', 'POST')).toBe('editor');
 
-        expect(resolveRequiredAccess('/api/bricks/1', 'DELETE')).toBe('admin');
-        expect(resolveRequiredAccess('/api/bricks/media/7', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/templates/3', 'DELETE')).toBe('admin');
+    });
+
+    it('пускает редактора удалять страницу, файл и папку медиатеки', () => {
+        // The page handler narrows the deletion to the author of the page
+        expect(resolveRequiredAccess('/api/bricks/1', 'DELETE')).toBe('editor');
+        expect(resolveRequiredAccess('/api/bricks/media/7', 'DELETE')).toBe('editor');
         expect(resolveRequiredAccess('/api/bricks/media/categories/photos', 'DELETE')).toBe(
-            'admin'
+            'editor'
         );
+    });
+
+    it('не отдаёт редактору удаление, которого нет в списке', () => {
+        // A bare `:id` would match every one-segment path: a future
+        // `DELETE /api/bricks/<word>` must stay an admin right until it is listed
+        expect(resolveRequiredAccess('/api/bricks/media', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/templates', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/media/categories', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/1/versions', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/media/photo', 'DELETE')).toBe('admin');
     });
 
     it('оставляет восстановление версии редактору: это правка страницы, а не удаление истории', () => {
@@ -47,8 +62,8 @@ describe('rolePolicy: минимальный доступ по пути и ме�
         expect(resolveRequiredAccess('/api/bricks/media/s3-proxy', 'POST')).toBe('viewer');
     });
 
-    it('требует администратора на массовый импорт медиатеки', () => {
-        expect(resolveRequiredAccess('/api/bricks/media/import', 'POST')).toBe('admin');
+    it('отдаёт массовый импорт медиатеки редактору', () => {
+        expect(resolveRequiredAccess('/api/bricks/media/import', 'POST')).toBe('editor');
     });
 
     it('требует администратора на управление чужими учётками', () => {
@@ -107,7 +122,7 @@ describe('rolePolicy: минимальный доступ по пути и ме�
 
         // Our own namespace still answers by the method as before
         expect(resolveRequiredAccess('/api/bricks', 'POST')).toBe('editor');
-        expect(resolveRequiredAccess('/api/bricks/1', 'DELETE')).toBe('admin');
+        expect(resolveRequiredAccess('/api/bricks/templates/1', 'DELETE')).toBe('admin');
     });
 
     it('закрывается на самое узкое право при незнакомом методе', () => {
@@ -117,19 +132,27 @@ describe('rolePolicy: минимальный доступ по пути и ме�
 });
 
 describe('rolePolicy: путь приводится к виду, который сопоставляет роутер', () => {
-    it('не отдаёт admin-ручку редактору из-за завершающего слеша', () => {
+    it('не отдаёт ручку редактора наблюдателю из-за завершающего слеша', () => {
         // radix3 в нестрогом режиме отбрасывает завершающий слеш, поэтому
-        // `/media/import/` вызывает ту же ручку. Сверяйся матрица с сырым путём —
-        // она не узнала бы исключение и выдала бы права обычного POST
+        // `/access/candidates/` вызывает ту же ручку. Сверяйся матрица с сырым путём —
+        // она не узнала бы исключение и выдала бы права обычного GET
         for (const raw of [
-            '/api/bricks/media/import/',
-            '/api/bricks/media/import//',
-            '/api/bricks/media/import',
+            '/api/bricks/access/candidates/',
+            '/api/bricks/access/candidates//',
+            '/api/bricks/access/candidates',
         ]) {
-            expect(resolveRequiredAccess(normalizePathTrailingSlash(raw), 'POST'), raw).toBe(
-                'admin'
+            expect(resolveRequiredAccess(normalizePathTrailingSlash(raw), 'GET'), raw).toBe(
+                'editor'
             );
         }
+    });
+
+    it('не отказывает редактору в удалении страницы из-за завершающего слеша', () => {
+        // The client sends `DELETE /api/bricks/<id>/`: matched raw, the extra empty
+        // segment would miss the editor deletions and refuse the author
+        expect(resolveRequiredAccess(normalizePathTrailingSlash('/api/bricks/5/'), 'DELETE')).toBe(
+            'editor'
+        );
     });
 
     it('не превращает чтение в отказ из-за завершающего слеша', () => {

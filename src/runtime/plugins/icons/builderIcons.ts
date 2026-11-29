@@ -44,10 +44,13 @@ import {
     TaOutlineFiles,
     TaOutlinePaperclip,
     TaOutlineFilter,
+    TaOutlineFolder,
     TaOutlineFolderOpen,
+    TaOutlineFolderPlus,
     TaOutlineKey,
     TaOutlineGrid4X4,
     TaOutlineInfoCircle,
+    TaOutlineLayoutGrid,
     TaOutlineLayoutGridAdd,
     TaOutlineLetterCase,
     TaOutlineLibraryPhoto,
@@ -71,6 +74,7 @@ import {
     TaOutlineUser,
     TaOutlineUserCheck,
     TaOutlineUserOff,
+    TaOutlineUserPlus,
     TaOutlineUsers,
     TaOutlineZoomIn,
     TaOutlineZoomOut,
@@ -117,6 +121,7 @@ export const BUILDER_ICONS: Record<string, Component> = {
     'ta:outline-grid-4x4': TaOutlineGrid4X4,
 
     // Builder Toolbar
+    'ta:outline-layout-grid': TaOutlineLayoutGrid,
     'ta:outline-layout-grid-add': TaOutlineLayoutGridAdd,
     'ta:outline-settings': TaOutlineSettings,
     'ta:outline-eye': TaOutlineEye,
@@ -162,6 +167,7 @@ export const BUILDER_ICONS: Record<string, Component> = {
     'ta:outline-key': TaOutlineKey,
     'ta:outline-user-off': TaOutlineUserOff,
     'ta:outline-user-check': TaOutlineUserCheck,
+    'ta:outline-user-plus': TaOutlineUserPlus,
 
     // Sidebar / Library
     'ta:outline-package': TaOutlinePackage,
@@ -173,7 +179,9 @@ export const BUILDER_ICONS: Record<string, Component> = {
     // MediaGallery / MediaPicker
     'ta:outline-cloud-upload': TaOutlineCloudUpload,
     'ta:outline-filter': TaOutlineFilter,
+    'ta:outline-folder': TaOutlineFolder,
     'ta:outline-folder-open': TaOutlineFolderOpen,
+    'ta:outline-folder-plus': TaOutlineFolderPlus,
     'ta:outline-photo-plus': TaOutlinePhotoPlus,
     'ta:outline-library-photo': TaOutlineLibraryPhoto,
 

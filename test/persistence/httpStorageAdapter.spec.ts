@@ -160,13 +160,16 @@ describe('HttpStorageAdapter: маппинг методов на контрак�
             category: 'photo',
         });
         await adapter.updateMedia(5, { alt: 'alt' });
-        await adapter.deleteMedia(5);
+        await adapter.trashMedia(5, 'Anna');
 
         expect(fetchCall(0).url).toBe(`${BASE_URL}/media`);
         expect(fetchCall(1).init.method).toBe('POST');
         expect(fetchCall(2).url).toBe(`${BASE_URL}/media/5`);
         expect(fetchCall(2).init.method).toBe('PATCH');
+        // Moving to the trash keeps the DELETE of the record and names who did it
+        expect(fetchCall(3).url).toBe(`${BASE_URL}/media/5`);
         expect(fetchCall(3).init.method).toBe('DELETE');
+        expect(JSON.parse(String(fetchCall(3).init.body))).toEqual({ deletedByName: 'Anna' });
     });
 });
 
@@ -260,7 +263,8 @@ describe('HttpStorageAdapter: 404 → null/false по контракту IStorag
         ['deletePage', (a: ReturnType<typeof createAdapter>) => a.deletePage(1), false],
         ['getPageVersion', (a: ReturnType<typeof createAdapter>) => a.getPageVersion(1, 2), null],
         ['updateMedia', (a: ReturnType<typeof createAdapter>) => a.updateMedia(1, {}), null],
-        ['deleteMedia', (a: ReturnType<typeof createAdapter>) => a.deleteMedia(1), false],
+        ['trashMedia', (a: ReturnType<typeof createAdapter>) => a.trashMedia(1, null), false],
+        ['restoreMedia', (a: ReturnType<typeof createAdapter>) => a.restoreMedia(1), null],
     ])('%s: HTTP 404 → контрактное значение', async (_name, call, expected) => {
         fetchMock.mockResolvedValue(jsonResponse({ message: 'not found' }, 404));
 

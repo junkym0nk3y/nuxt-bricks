@@ -11,7 +11,11 @@
 
 // #region Imports
 // Types
-import type { IMediaCategoryListResponse, IMediaListResponse } from '../../../common/types/media';
+import type {
+    IMediaCategoryListResponse,
+    IMediaListResponse,
+    IMediaTrashListResponse,
+} from '../../../common/types/media';
 import type { TTranslateFn } from '../../../common/utils/i18nLabels';
 
 // Utils
@@ -51,6 +55,16 @@ export function isMediaListResponse(value: unknown): value is IMediaListResponse
  * @returns The response is usable as a category list.
  */
 export function isMediaCategoryListResponse(value: unknown): value is IMediaCategoryListResponse {
+    return isItemsEnvelope(value);
+}
+
+/**
+ * Checks the shape of a trash list response — the same envelope as the media list has.
+ *
+ * @param value - Body of the trash endpoint's response.
+ * @returns The response is usable as a trash list.
+ */
+export function isMediaTrashListResponse(value: unknown): value is IMediaTrashListResponse {
     return isItemsEnvelope(value);
 }
 

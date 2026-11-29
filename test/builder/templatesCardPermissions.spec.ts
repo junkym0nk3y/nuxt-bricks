@@ -32,7 +32,7 @@ const { permissions } = vi.hoisted(() => ({
 vi.mock('../../src/runtime/modules/builder/core/composables/useBuilderPermissions', () => ({
     useBuilderPermissions: () => ({
         canEdit: computed(() => permissions.role !== 'viewer'),
-        canDelete: computed(() => permissions.role === 'admin'),
+        canDeleteTemplates: computed(() => permissions.role === 'admin'),
     }),
 }));
 

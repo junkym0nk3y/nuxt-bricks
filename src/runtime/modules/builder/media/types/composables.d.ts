@@ -16,10 +16,15 @@ import type {
     IMediaGalleryPickFilter,
     IMediaItem,
     IMediaUpdateMetaRequest,
-    TMediaKind,
+    TMediaCategoryFilesMode,
 } from '../../../common/types/media';
 import type { IBrickUiCommonProp } from '../../../ui/types/common';
-import type { TMediaNotifyVariant } from './media';
+import type {
+    IMediaFolderEntry,
+    TMediaGallerySort,
+    TMediaGalleryView,
+    TMediaNotifyVariant,
+} from './media';
 
 /**
  * Dependencies of the file drop target of the gallery.
@@ -146,31 +151,6 @@ export interface IMediaUrlCopy {
     copyUrl: () => Promise<void>;
 }
 
-/** Dependencies of the kind filter of a media library surface */
-export interface IMediaKindFilterOptions {
-    /** The kinds the surface offers — those of its pick filter */
-    kinds: () => TMediaKind[];
-}
-
-/**
- * The kind filter of a surface: its value and the options of the select that sets it.
- * The empty string is the "every kind" option — the contract of `BricksSelect` for an
- * empty value.
- */
-export interface IMediaKindFilter {
-    /** The kind the grid is narrowed to; null — every kind on offer */
-    kindFilter: ComputedRef<TMediaKind | null>;
-    kindOptions: ComputedRef<IBrickUiCommonProp[]>;
-    kindFacets: ComputedRef<TBrickDemoValues[]>;
-    /** Value of the select: the kind, or an empty string for every kind */
-    selectedKind: ComputedRef<string>;
-    /** The select is shown only when there is more than one kind to choose from */
-    hasKindChoice: ComputedRef<boolean>;
-    handleKindChange: (value: TBrickDemoValues | null) => void;
-    /** Puts the filter back to every kind */
-    resetKindFilter: () => void;
-}
-
 /**
  * A file in the upload queue together with the parameters of its own set: the
  * category and the optimization parameters are frozen at the moment of queuing,
@@ -185,31 +165,48 @@ export interface IMediaUploadQueueEntry {
 }
 
 /**
+ * The outcome of a folder deletion as a surface reports it: the worded text, and whether
+ * files went to the trash — a surface with a trash view offers to open it.
+ */
+export interface IMediaFolderDeletionNotice {
+    message: string;
+    hasTrashedFiles: boolean;
+}
+
+/**
  * What the category actions composable needs from its caller: the file counter for
- * the text of the confirmation, the reaction to a deletion (dropping a filter that
- * points at a category that is gone) and the showing of an error.
+ * the deletion choice, the reaction to a deletion (dropping a filter that points at a
+ * category that is gone, reporting the outcome) and the showing of an error.
  */
 export interface IMediaCategoryActionsOptions {
     resolveCategoryCount: (slug: string) => number;
-    onCategoryDeleted: (slug: string) => void;
+    onCategoryDeleted: (slug: string, notice: IMediaFolderDeletionNotice) => void;
     onError: (message: string) => void;
 }
 
 /**
- * State and handlers of the row of category tabs, along with the deletion
- * confirmation.
+ * State and handlers of the folders (the categories of the library), along with the
+ * deletion choice.
  */
 export interface IMediaCategoryActions {
     categories: ComputedRef<IMediaCategory[]>;
     isCreatingCategory: Ref<boolean>;
     categoryPendingDeletion: Ref<string | null>;
     isDeletingCategory: Ref<boolean>;
-    deleteCategoryTitle: ComputedRef<string>;
-    deleteCategoryDescription: ComputedRef<string>;
+    /** The caption of the folder picked for deletion; empty — none is picked */
+    categoryPendingDeletionLabel: ComputedRef<string>;
+    /** How many files of the library lie in the folder picked for deletion */
+    categoryPendingDeletionCount: ComputedRef<number>;
     handleCreateCategory: (label: string) => Promise<void>;
     handleRequestCategoryDelete: (slug: string) => void;
     handleCloseCategoryDelete: () => void;
-    handleConfirmCategoryDelete: () => Promise<void>;
+    handleConfirmCategoryDelete: (files: TMediaCategoryFilesMode) => Promise<void>;
+    /** The folder whose name field is open; null — none */
+    categoryPendingRename: Ref<string | null>;
+    isRenamingCategory: Ref<boolean>;
+    handleRequestCategoryRename: (slug: string) => void;
+    handleCancelCategoryRename: () => void;
+    handleRenameCategory: (label: string) => Promise<void>;
     resetCategoryActions: () => void;
 }
 
@@ -226,40 +223,44 @@ export interface IMediaCategoryActions {
  * would make closing the modal reach into the section of the dashboard.
  */
 export interface IMediaGallerySurfaceOptions {
+    /** The open folder: a slug of a category, or the root value of the filter */
     categoryFilter: () => string;
     searchQuery: () => string;
-    /** The kind the person narrowed the grid to; null — every kind on offer */
-    kindFilter: () => TMediaKind | null;
     /**
      * What the surface offers at all: a gallery opened to pick a picture does not show
-     * documents, one opened for a file property shows documents only. Unlike the kind
-     * filter, it is not the person's to drop — it is set by what the pick is for, and the
-     * category counters follow it. Null — the whole library.
+     * documents, one opened for a file property shows documents only. It is not the
+     * person's to drop — it is set by what the pick is for, and the category counters
+     * follow it. Null — the whole library.
      */
     pickFilter: () => IMediaGalleryPickFilter | null;
     /**
-     * Puts the filter back to "All" — called when the category that was deleted is
-     * the one being filtered by. The search string is not the business of this
-     * command: dropping a category filter and dropping the whole filter set are two
-     * different actions of the surface.
+     * Opens a folder (a slug) or the root (the root value): a card, a row or a crumb
+     * was pressed, or the open folder was deleted. The search string is not the
+     * business of this command: leaving a folder and dropping the whole filter set are
+     * two different actions of the surface.
      */
-    onCategoryFilterReset: () => void;
+    onOpenFolder: (folder: string) => void;
     onError: (message: string) => void;
+    /** Reports a deleted folder; whether to offer the trash is the surface's call */
+    onFolderDeleted: (notice: IMediaFolderDeletionNotice) => void;
+}
+
+/** What a search found in the open view: files of this level and files inside its folders */
+export interface IMediaSearchFound {
+    here: number;
+    inFolders: number;
 }
 
 /**
- * The model shared by the two surfaces of the media library: the counters, the
- * filtered list and the actions over the categories.
+ * The model shared by the two surfaces of the media library: the folders, the
+ * filtered list and the actions over the folders.
  *
  * What is left to a surface of its own is what differs: the summary line, the
  * empty states and the lifecycle.
  */
 export interface IMediaGallerySurface extends IMediaCategoryActions {
     mediaItems: ComputedRef<IMediaItem[]>;
-    /**
-     * The files the surface offers under its pick filter — the counter of the "All"
-     * tab; the summary line counts the whole library instead
-     */
+    /** The files the surface offers under its pick filter */
     offeredItems: ComputedRef<IMediaItem[]>;
     isUploading: ComputedRef<boolean>;
     /**
@@ -269,8 +270,25 @@ export interface IMediaGallerySurface extends IMediaCategoryActions {
      */
     hasLibrarySnapshot: ComputedRef<boolean>;
     hasItems: ComputedRef<boolean>;
-    /** How many files each category holds, by slug — the counter of a tab */
-    categoryCounts: ComputedRef<Record<string, number>>;
+    /** Every folder of the library with the count of the files on offer in it */
+    folders: ComputedRef<IMediaFolderEntry[]>;
+    /**
+     * The folder cards of the open view: all the folders at the root, a search included
+     * (lit or stepped back by `searchState`), and none inside a folder — there is one level
+     */
+    visibleFolders: ComputedRef<IMediaFolderEntry[]>;
+    /** The open folder; null — the root of the library */
+    currentFolder: ComputedRef<IMediaCategory | null>;
+    /**
+     * The open folder holds a file of the library, on offer or not — tells an empty
+     * folder from one that only has nothing for this picker
+     */
+    currentFolderHoldsFiles: ComputedRef<boolean>;
+    /**
+     * A search string is typed: the files of the open level are narrowed to it, and the
+     * folder cards at the root light up or step back by what they hold
+     */
+    isSearching: ComputedRef<boolean>;
     /**
      * The weight of the whole library rather than of what the filter left: the
      * summary lines of both surfaces are about the library.
@@ -278,4 +296,117 @@ export interface IMediaGallerySurface extends IMediaCategoryActions {
     totalSize: ComputedRef<number>;
     filteredMediaItems: ComputedRef<IMediaItem[]>;
     hasFilteredItems: ComputedRef<boolean>;
+    /** The open view has something to draw: a file, or a folder card not stepped back */
+    hasBrowserContent: ComputedRef<boolean>;
+    /** What the search found, for the summary of a surface; zeros without a search */
+    searchFound: ComputedRef<IMediaSearchFound>;
+    /**
+     * Whether the view is drawn rather than an empty state: something to show, an
+     * upload or the field of a new folder — or an empty folder in the grid for a role
+     * that can fill it, its upload tile being the invitation
+     */
+    showBrowser: ComputedRef<boolean>;
+    /** The look of the view, remembered by the browser */
+    view: IMediaGalleryViewMode['view'];
+    setView: IMediaGalleryViewMode['setView'];
+    /** The order of the files, remembered by the browser along with the look */
+    sort: IMediaGalleryViewMode['sort'];
+    setSort: IMediaGalleryViewMode['setSort'];
+    /** The field of a new folder is open — asked for by the toolbar, drawn by the view */
+    isFolderCreateOpen: Ref<boolean>;
+    handleOpenFolder: (slug: string) => void;
+    handleOpenRoot: () => void;
+    handleRequestFolderCreate: () => void;
+    handleCancelFolderCreate: () => void;
+    /** Creates a folder; the field closes at once, a refusal arrives as a toast */
+    handleCreateFolder: (label: string) => void;
+    handleMoveItem: IMediaItemMove['moveItemToFolder'];
+}
+
+/** What the outside of the trash needs from the dashboard section */
+export interface IMediaSectionTrashOptions {
+    onOpenTrash: () => void;
+    onNotify: (message: string, variant: TMediaNotifyVariant) => void;
+}
+
+/** The trash as the section sees it from the outside */
+export interface IMediaSectionTrash {
+    /** The trash has been read — its footer line is trustworthy */
+    hasTrashSnapshot: ComputedRef<boolean>;
+    /** The count on the entry of the trash; 0 until it is read */
+    trashCount: ComputedRef<number>;
+    /** The footer line under the trash: how many files, their weight, the link hint */
+    trashSummary: ComputedRef<string>;
+    /** Reports a deleted folder, offering the trash when files went there */
+    reportFolderDeleted: (notice: IMediaFolderDeletionNotice) => void;
+}
+
+/** The offer to take a deleted file back, as the surface draws it in a toast */
+export interface IMediaUndoOffer {
+    message: string;
+    actionLabel: string;
+    /** How long the offer stands, in milliseconds */
+    duration: number;
+    undo: () => void;
+}
+
+/** Where the deletion of a file reports its outcomes */
+export interface IMediaItemTrashOptions {
+    onError: (message: string) => void;
+    /** The file went to the trash: show the offer to take it back */
+    onTrashed: (offer: IMediaUndoOffer) => void;
+    /** The file came back from the trash */
+    onRestored: (message: string) => void;
+}
+
+export interface IMediaItemTrash {
+    /** Moves a file to the trash; resolves to whether it went */
+    moveToTrash: (id: number) => Promise<boolean>;
+}
+
+/** Where a refused move of a file goes */
+export interface IMediaItemMoveOptions {
+    onError: (message: string) => void;
+}
+
+export interface IMediaItemMove {
+    /**
+     * Moves a file into a folder; the root value of the filter moves it out of every
+     * folder
+     */
+    moveItemToFolder: (itemId: number, folder: string) => Promise<void>;
+}
+
+/**
+ * What the folder targets of a moved file need: who takes the file and whether the
+ * targets are open.
+ */
+export interface IMediaFolderDropTargetsOptions {
+    /** Takes a file let go over a target: its id and the folder of the target */
+    onDropItem: (itemId: number, folder: string) => void;
+    /** Closed targets do not light up and let the drop pass through */
+    isEnabled?: () => boolean;
+}
+
+/** The drag listeners of one folder target, bound through `v-on` */
+export interface IMediaFolderDropListeners {
+    dragenter: (event: DragEvent) => void;
+    dragover: (event: DragEvent) => void;
+    dragleave: (event: DragEvent) => void;
+    drop: (event: DragEvent) => void;
+}
+
+export interface IMediaFolderDropTargets {
+    bindTarget: (folder: string) => IMediaFolderDropListeners;
+    isDropTarget: (folder: string) => boolean;
+    resetDropTargets: () => void;
+}
+
+export interface IMediaGalleryViewMode {
+    view: Ref<TMediaGalleryView>;
+    /** Takes the value of the view toggle; an unknown value is ignored */
+    setView: (value: string) => void;
+    sort: Ref<TMediaGallerySort>;
+    /** Takes the value of the order select; an unknown value is ignored */
+    setSort: (value: TBrickDemoValues | null) => void;
 }

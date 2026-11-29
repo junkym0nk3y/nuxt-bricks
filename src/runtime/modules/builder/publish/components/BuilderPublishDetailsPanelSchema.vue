@@ -36,7 +36,9 @@ import BricksDisclosure from '../../../ui/base/disclosure/BricksDisclosure.vue';
 // #endregion
 
 // #region Props
-const props = withDefaults(defineProps<IPublishDetailsPanelSchemaProps>(), {});
+const props = withDefaults(defineProps<IPublishDetailsPanelSchemaProps>(), {
+    isReadOnly: false,
+});
 // #endregion
 
 // #region Emits
@@ -45,7 +47,7 @@ const emit = defineEmits<IPublishDetailsPanelSchemaEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit } = useBuilderPermissions();
+const { canEdit: canEditByRole } = useBuilderPermissions();
 const { fileInputRef, openFilePicker, readSelectedFile, downloadSchema } = useSchemaFileTransfer();
 
 const isOpen = ref(false);
@@ -63,6 +65,9 @@ let exportGeneration = 0;
 // #endregion
 
 // #region Computed
+/** The import rewrites the page, so a page closed to this editor offers the export alone */
+const canEdit = computed<boolean>(() => canEditByRole.value && !props.isReadOnly);
+
 const isBusy = computed<boolean>(() => isExporting.value || props.isImporting || props.isSaving);
 
 /**

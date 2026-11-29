@@ -1,14 +1,15 @@
 /**
  * @vitest-environment happy-dom
  *
- * Права роли в медиатеке. Проверяются оба слоя, потому что они закрывают разные
- * пути: скрытые контролы — то, что видит человек, а проверки в обработчиках —
- * то, что остаётся достижимым программно (приёмник файлов на всю сетку, вход в
- * галерею из будущих мест).
+ * The rights of a role in the media library. Both layers are checked, because they
+ * close different paths: the hidden controls are what a person sees, and the checks in
+ * the handlers are what stays reachable from code (the file receiver over the whole
+ * grid, a way into the gallery from places yet to come).
  *
- * Границы ролей здесь неочевидны и разные: создание категории — запись
- * (`editor` и выше), удаление — только `admin`. Ошибка на одну ступень не видна
- * глазом, но у редактора превращает ряд управления в ряд отказов сервера.
+ * The border of the roles is the same for every folder action: creating, renaming and
+ * deleting are all writes (`editor` and up), and a viewer gets none of them. A mistake of
+ * one step is not seen by the eye, but it either hides the actions from an editor or turns
+ * the folder cards of a viewer into a row of refusals of the server.
  */
 
 // #region Imports
@@ -33,7 +34,7 @@ const { requestContext, categoriesStoreMock } = vi.hoisted(() => ({
     categoriesStoreMock: {
         categories: [] as unknown[],
         createCategory: vi.fn(),
-        deleteCategory: vi.fn(),
+        deleteCategory: vi.fn(() => Promise.resolve({ clearedCount: 0, trashedCount: 0 })),
     },
 }));
 
@@ -60,7 +61,8 @@ vi.mock('../../src/runtime/modules/builder/media/stores/mediaCategories', () => 
 }));
 // #endregion
 
-import BuilderMediaGalleryFilters from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryFilters.vue';
+import BuilderMediaGalleryFolderCard from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryFolderCard.vue';
+import BuilderMediaGalleryToolbar from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryToolbar.vue';
 import BuilderMediaGalleryGrid from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryGrid.vue';
 import BuilderMediaGalleryMetaPanel from '../../src/runtime/modules/builder/media/components/BuilderMediaGalleryMetaPanel.vue';
 import { useMediaCategoryActions } from '../../src/runtime/modules/builder/media/composables/useMediaCategoryActions';
@@ -93,46 +95,59 @@ const BricksTooltipStub = defineComponent({
             h('span', slots.activator?.()),
 });
 
+/** Shared kit stubs for the toolbar and the folder card */
+const FOLDER_CONTROL_STUBS = {
+    components: { BricksIcon: BricksIconStub },
+    stubs: {
+        BricksButton: BricksButtonStub,
+        BricksTooltip: BricksTooltipStub,
+        BricksTooltipHint: true,
+        BricksTabBar: true,
+        BuilderMediaGalleryBreadcrumbs: true,
+    },
+};
+
 /**
- * Монтирует дорожку категорий под заданной ролью.
+ * Mounts the toolbar of the library root and a folder card under the given role.
  *
- * @param role - Роль сессии.
- * @returns Обёртка компонента.
+ * @param role - The role of the session.
+ * @returns The wrappers of the toolbar and the card.
  */
-function mountFilters(role: TBricksUserRole): VueWrapper {
+function mountFolderControls(role: TBricksUserRole): VueWrapper[] {
     requestContext.role = role;
 
-    return mount(BuilderMediaGalleryFilters, {
-        props: {
-            categoryFilter: 'all',
-            // Непустой список: переключатель режима управления показывается
-            // только когда есть что удалять
-            categories: [{ id: 1, slug: 'promo', label: 'Промо', sortOrder: 1 }],
-            categoryCounts: {},
-            totalCount: 0,
-            isCreatingCategory: false,
-        },
-        global: {
-            components: { BricksIcon: BricksIconStub },
-            stubs: {
-                BricksButton: BricksButtonStub,
-                BricksTooltip: BricksTooltipStub,
-                BricksInput: true,
-                BricksTooltipHint: true,
-                BuilderMediaGalleryCategoryTabs: true,
+    return [
+        mount(BuilderMediaGalleryToolbar, {
+            props: { currentFolder: null, isSearching: false, view: 'grid', sort: 'recent' },
+            global: FOLDER_CONTROL_STUBS,
+        }),
+        mount(BuilderMediaGalleryFolderCard, {
+            props: {
+                folder: {
+                    slug: 'promo',
+                    label: 'Промо',
+                    description: '',
+                    count: 0,
+                    matchCount: 0,
+                    searchState: 'none',
+                },
+                isDropTarget: false,
             },
-        },
-    });
+            global: FOLDER_CONTROL_STUBS,
+        }),
+    ];
 }
 
 /**
- * Собирает `aria-label` кнопок дорожки.
+ * Collects the `aria-label` of the buttons of the toolbar and the card.
  *
- * @param wrapper - Смонтированная дорожка.
- * @returns Метки видимых кнопок.
+ * @param wrappers - The mounted components.
+ * @returns The labels of the visible buttons.
  */
-function buttonLabels(wrapper: VueWrapper): string[] {
-    return wrapper.findAll('button').map((button) => button.attributes('aria-label') ?? '');
+function buttonLabels(wrappers: VueWrapper[]): string[] {
+    return wrappers.flatMap((wrapper) =>
+        wrapper.findAll('button').map((button) => button.attributes('aria-label') ?? '')
+    );
 }
 
 /**
@@ -154,7 +169,7 @@ async function runCategoryActions(role: TBricksUserRole): Promise<void> {
 
         await actions.handleCreateCategory('Промо');
         actions.handleRequestCategoryDelete('promo');
-        await actions.handleConfirmCategoryDelete();
+        await actions.handleConfirmCategoryDelete('root');
     });
 
     scope.stop();
@@ -167,22 +182,18 @@ describe('медиатека: контролы по роли', () => {
         vi.clearAllMocks();
     });
 
-    it('наблюдателю не показывает ни создание категории, ни режим управления', () => {
-        expect(buttonLabels(mountFilters('viewer'))).toEqual([]);
+    it('наблюдателю не показывает ни создание папки, ни её удаление', () => {
+        const labels = buttonLabels(mountFolderControls('viewer'));
+
+        expect(labels).not.toContain('bricks.media.categoryCreate:');
+        expect(labels).not.toContain('bricks.media.categoryDelete:Промо');
     });
 
-    it('редактору даёт создание, но не режим управления: крестики удаления — админские', () => {
-        const labels = buttonLabels(mountFilters('editor'));
+    it('редактору даёт и создание, и удаление папки', () => {
+        const labels = buttonLabels(mountFolderControls('editor'));
 
         expect(labels).toContain('bricks.media.categoryCreate:');
-        expect(labels).not.toContain('bricks.media.categoryManage:');
-    });
-
-    it('администратору даёт и создание, и режим управления', () => {
-        const labels = buttonLabels(mountFilters('admin'));
-
-        expect(labels).toContain('bricks.media.categoryCreate:');
-        expect(labels).toContain('bricks.media.categoryManage:');
+        expect(labels).toContain('bricks.media.categoryDelete:Промо');
     });
 });
 
@@ -249,18 +260,11 @@ describe('медиатека: обработчики категорий по р�
         expect(categoriesStoreMock.deleteCategory).not.toHaveBeenCalled();
     });
 
-    it('редактору разрешает создание и отказывает в удалении', async () => {
+    it('редактору разрешает обе операции', async () => {
         await runCategoryActions('editor');
 
         expect(categoriesStoreMock.createCategory).toHaveBeenCalledWith('Промо');
-        expect(categoriesStoreMock.deleteCategory).not.toHaveBeenCalled();
-    });
-
-    it('администратору разрешает обе операции', async () => {
-        await runCategoryActions('admin');
-
-        expect(categoriesStoreMock.createCategory).toHaveBeenCalledWith('Промо');
-        expect(categoriesStoreMock.deleteCategory).toHaveBeenCalledWith('promo');
+        expect(categoriesStoreMock.deleteCategory).toHaveBeenCalledWith('promo', 'root');
     });
 });
 

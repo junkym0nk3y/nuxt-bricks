@@ -355,10 +355,47 @@ describe('адрес сессии билдера: rename, autosave, reload', () 
         // lastSuccessfulSaveAt, не знавший инициатора
         publishStore.publishedPages = [buildPage({ id: 5, pagename: 'draft-page' })];
         publishStore.startEditingPage(5);
-        context.session.commitSavedSnapshot(context.sessionToken.capture());
+        context.session.commitSavedSnapshot(
+            context.sessionToken.capture(),
+            useComponentsStore().exportSchema()
+        );
         await nextTick();
 
         expect(getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'))).toBeNull();
+    });
+
+    it('правка, сделанная во время запроса, сохраняет свой черновик после фиксации', async () => {
+        const context = mountTracked();
+        const publishStore = usePublishStore();
+        const componentsStore = useComponentsStore();
+
+        await context.session.openBuilderSession(bareAddress('draft-page'));
+        publishStore.publishedPages = [buildPage({ id: 5, pagename: 'draft-page' })];
+        publishStore.startEditingPage(5);
+        const sentSchema = componentsStore.exportSchema();
+
+        // The canvas moves on while the request flies, and the autosave records it
+        componentsStore.loadSchema({
+            components: [
+                {
+                    id: 'c1',
+                    type: 'component',
+                    componentName: 'Text',
+                    brickPath: '/components/Text.brick.ts',
+                    zIndex: 1,
+                    props: {},
+                },
+            ],
+        });
+        componentsStore.saveToHistory();
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+        expect(getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'))).not.toBeNull();
+
+        context.session.commitSavedSnapshot(context.sessionToken.capture(), sentSchema);
+        await nextTick();
+
+        expect(getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'))).not.toBeNull();
     });
 
     it('сохранение, доехавшее после открытия другой страницы, её черновик не трогает', async () => {
@@ -434,7 +471,7 @@ describe('адрес сессии билдера: rename, autosave, reload', () 
         // `await renameSession` (внутри — router.replace): перехваченная за это
         // время навигация иначе фиксировала бы снапшот чужой страницы и удаляла
         // её черновик. Поэтому токен сверяет сама фиксация
-        context.session.commitSavedSnapshot(startedIn);
+        context.session.commitSavedSnapshot(startedIn, useComponentsStore().exportSchema());
 
         expect(
             getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('second-page'))?.draftSnapshot

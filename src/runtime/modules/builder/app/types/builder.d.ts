@@ -1,4 +1,5 @@
 import type { IMediaItem } from '../../../common/types/media';
+import type { TPublishedPageSummary } from '../../../common/types/bricks-api';
 
 export interface ISidebarExpose {
     handleMediaSelect: (item: IMediaItem) => void;
@@ -68,6 +69,22 @@ export interface IBuilderDraftRestoreModalEmits {
     close: [];
     restore: [];
     discard: [];
+}
+
+/**
+ * Props of the strip of a page closed to this editor (TheBuilderPageAccessBar).
+ */
+export interface IBuilderPageAccessBarProps {
+    /** The open page, closed to this editor */
+    page: TPublishedPageSummary;
+}
+
+/**
+ * Events of the strip of a closed page. The copy is created by the strip itself; moving
+ * the builder onto it is the page's — it owns the navigation and its guards.
+ */
+export interface IBuilderPageAccessBarEmits {
+    'open-page': [page: TPublishedPageSummary];
 }
 
 /**

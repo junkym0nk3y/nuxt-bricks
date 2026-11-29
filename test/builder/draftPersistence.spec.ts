@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
 // Vue
-import { nextTick, reactive, type EffectScope } from 'vue';
+import { nextTick, reactive, ref, type EffectScope } from 'vue';
 
 // Types
 import type { IBricksComponent } from '../../src/runtime/modules/common/types/brick';
@@ -226,6 +226,28 @@ describe('черновик билдера: автосейв и сброс при
         expect(editor.session.isDraftRestorePending.value).toBe(true);
     });
 
+    it('потеря права правки посреди сессии дописывает последнюю правку в черновик', async () => {
+        // The page closed by its author in the middle of the work locks the builder before
+        // the debounce of the autosave has run. Every write after it is refused by the
+        // missing right, so the last edit used to live on the canvas alone
+        const page = buildPage({ id: 5, pagename: 'draft-page' });
+        apiFetcherMock.mockImplementation((url: unknown) =>
+            Promise.resolve(/^\/api\/bricks\/\d+\/$/.test(String(url)) ? page : [page])
+        );
+
+        const canEdit = ref(true);
+        const context = mountBuilderContext({ canEdit });
+        activeScopes.push(context.scope);
+
+        await context.session.openBuilderSession(bareAddress('draft-page'));
+        usePublishStore().setCurrentFormField('title', 'Последняя правка');
+        canEdit.value = false;
+        windowStub.dispatchEvent({ type: 'pagehide' });
+
+        const draft = getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'));
+        expect(draft?.draftSnapshot.formState.title).toBe('Последняя правка');
+    });
+
     it('pagehide до истечения debounce: правка попадает в localStorage', async () => {
         const context = mountTracked();
         const publishStore = usePublishStore();
@@ -282,6 +304,25 @@ describe('черновик билдера: автосейв и сброс при
         ).toBe('Новое значение');
     });
 
+    it('черновик хранит меню навигации вместе с блоками', async () => {
+        const context = mountTracked();
+        const componentsStore = useComponentsStore();
+        const navigation = { items: [{ id: 'n1', target: '#about', label: 'О нас' }] };
+
+        await context.session.openBuilderSession(bareAddress('draft-page'));
+        // The menu lives in the meta of the schema: a snapshot of the components alone
+        // lost it on a restore, and the next save erased the menu on the server
+        componentsStore.loadSchema({ components: [buildComponent()], meta: { navigation } });
+        componentsStore.saveToHistory();
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+
+        expect(
+            getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'))?.draftSnapshot.schema
+                .meta?.navigation
+        ).toEqual(navigation);
+    });
+
     it('pagehide после сохранения черновик не воскрешает', async () => {
         const context = mountTracked();
         const publishStore = usePublishStore();
@@ -297,7 +338,10 @@ describe('черновик билдера: автосейв и сброс при
         // здесь воспроизводится этот вызов
         publishStore.publishedPages = [buildPage({ id: 5, pagename: 'draft-page' })];
         publishStore.startEditingPage(5);
-        context.session.commitSavedSnapshot(context.sessionToken.capture());
+        context.session.commitSavedSnapshot(
+            context.sessionToken.capture(),
+            useComponentsStore().exportSchema()
+        );
         await nextTick();
         expect(getBuilderDraft(TEST_DRAFT_PRINCIPAL, bareAddress('draft-page'))).toBeNull();
 

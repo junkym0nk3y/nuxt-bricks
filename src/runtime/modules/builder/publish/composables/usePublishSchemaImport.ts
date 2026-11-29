@@ -5,6 +5,7 @@ import type { TPublishedPageSummary } from '../../../common/types/bricks-api';
 import type {
     IParsedSchemaFile,
     IPublishSchemaImportTarget,
+    IResolvedImportedSchema,
     IUsePublishSchemaImportOptions,
     IUsePublishSchemaImportReturn,
 } from '../types/composables';
@@ -26,9 +27,9 @@ import { useBricksDevices } from '../../../common/composables/useBricksDevices';
 // #endregion
 
 /**
- * The coordinator of a schema import on the dashboard: the replacement
- * confirmation, the resolving of the images and the write of the schema into the
- * page.
+ * The coordinator of a schema import: on the dashboard the replacement confirmation,
+ * the resolving of the images and the write of the schema into the page; in the
+ * editor (a new page, the canvas of the open one) the resolving of the images alone.
  *
  * Why a coordinator rather than a handler at every entry point. An import is an
  * operation made of several asynchronous stages (reading the file, the
@@ -44,8 +45,9 @@ import { useBricksDevices } from '../../../common/composables/useBricksDevices';
  *    previous operation valid, and a confirmation given before the departure would
  *    apply to the state after it.
  *
- * There is one resolver for both entry points: two instances would open two modals
- * on top of each other and would edit one state of the media library in parallel.
+ * There is one resolver for every entry point of a host: two instances would open two
+ * modals on top of each other and would edit one state of the media library in
+ * parallel.
  * The price is that a second import does not displace the first one but gets a
  * refusal until that one is finished.
  */
@@ -343,15 +345,18 @@ export function usePublishSchemaImport(
     }
 
     /**
-     * Runs a schema through the image resolver for the creation of a new page. No
-     * confirmation is needed here — there is nothing to replace, the page does not
-     * exist yet.
+     * Runs a schema through the image resolver with no page to write it into: the
+     * creation of a page and the canvas of the editor. No confirmation is needed here —
+     * a new page has nothing to replace, and the canvas holds the import until "Save"
+     * with an undo step behind it.
      *
      * @param schema - The schema out of the picked file.
-     * @returns The schema to write, or `null` when the import was canceled or
-     * displaced.
+     * @returns The resolved schema with the outcome of the comparison, or `null` when
+     * the import was refused as busy, canceled or displaced.
      */
-    async function resolveSchemaForCreate(schema: IBricksSchema): Promise<IBricksSchema | null> {
+    async function resolveSchemaForCanvas(
+        schema: IBricksSchema
+    ): Promise<IResolvedImportedSchema | null> {
         if (isImporting.value) {
             options.onNotify(t('bricks.publish.dashboard.details.schema.busy'), 'error');
             return null;
@@ -369,17 +374,34 @@ export function usePublishSchemaImport(
                 return null;
             }
 
-            // The warning about the skipped comparison goes out before the
-            // creation: the POST will report its own outcome itself, and a person
-            // needs to know about the unchecked URLs regardless of it
-            if (isComparisonSkipped) {
-                options.onNotify(t('bricks.media.resolver.importedWithoutComparison'), 'error');
-            }
-
-            return resolved;
+            return { schema: resolved, isComparisonSkipped };
         } finally {
             isImporting.value = false;
         }
+    }
+
+    /**
+     * Runs a schema through the image resolver for the creation of a new page.
+     *
+     * @param schema - The schema out of the picked file.
+     * @returns The schema to write, or `null` when the import was canceled or
+     * displaced.
+     */
+    async function resolveSchemaForCreate(schema: IBricksSchema): Promise<IBricksSchema | null> {
+        const result = await resolveSchemaForCanvas(schema);
+
+        if (!result) {
+            return null;
+        }
+
+        // The warning about the skipped comparison goes out before the creation: the
+        // POST will report its own outcome itself, and a person needs to know about the
+        // unchecked URLs regardless of it
+        if (result.isComparisonSkipped) {
+            options.onNotify(t('bricks.media.resolver.importedWithoutComparison'), 'error');
+        }
+
+        return result.schema;
     }
     // #endregion
 
@@ -412,6 +434,7 @@ export function usePublishSchemaImport(
         confirmReplace,
         handleConfirmationAfterLeave,
         resolveSchemaForCreate,
+        resolveSchemaForCanvas,
         cancelImport,
         handleResolverConfirm: imageResolver.handleConfirm,
         handleResolverCancel: imageResolver.handleCancel,

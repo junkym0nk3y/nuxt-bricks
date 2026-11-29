@@ -4,6 +4,7 @@ import type {
     IPublishedPage,
     TPublishedPageSummary,
 } from '../../types/bricks-api';
+import type { IPageAccessFields } from '../../types/pageAccess';
 import { toCamelCase } from '../case-transform';
 
 export const DEFAULT_BACKGROUND_COLOR = '#FFFFFF';
@@ -107,6 +108,38 @@ function pickPageCode(page: Partial<IPublishedPage>): IBricksPageCode {
 }
 
 /**
+ * The access fields of a page, the ones the answer carried. A missing field stays
+ * missing rather than defaulted: the public projection has none of them, and a page
+ * rendered on its live address has no business carrying "no author, open access" it
+ * was never told. The defaults are filled in where the access is read
+ * (`readPageAccessFields`).
+ *
+ * @param page - The camelized answer.
+ * @returns The access fields present in it.
+ */
+function pickPageAccess(page: Partial<IPublishedPage>): Partial<IPageAccessFields> {
+    const access: Partial<IPageAccessFields> = {};
+
+    if (page.authorId !== undefined) {
+        access.authorId = page.authorId;
+    }
+
+    if (page.authorName !== undefined) {
+        access.authorName = page.authorName;
+    }
+
+    if (page.accessRestricted !== undefined) {
+        access.accessRestricted = page.accessRestricted;
+    }
+
+    if (Array.isArray(page.editorIds)) {
+        access.editorIds = page.editorIds;
+    }
+
+    return access;
+}
+
+/**
  * Normalizes an API response into the IPublishedPage shape.
  * Converts the snake_case keys (database rows, an external backend) into
  * camelCase, but leaves `schema` alone (that is user JSON).
@@ -150,6 +183,7 @@ export function normalizePublishedPage(
         schema: preserveSchema(schema),
         published: Boolean(page.published),
         ...pickPageCode(page),
+        ...pickPageAccess(page),
         // Absent from the public projection and from old snapshots — a write with
         // no precondition then
         revision: typeof page.revision === 'number' ? page.revision : undefined,

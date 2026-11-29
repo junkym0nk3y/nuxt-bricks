@@ -49,12 +49,17 @@ const EXPECTED_ACCESS: Record<string, TBricksAccessRequirement> = {
     'POST /api/bricks/media/s3-proxy': 'viewer',
     'POST /api/bricks/media/s3-page-thumbnail': 'editor',
     'POST /api/bricks/media/upload': 'editor',
-    'POST /api/bricks/media/import': 'admin',
+    'POST /api/bricks/media/import': 'editor',
     'GET /api/bricks/media/categories': 'viewer',
     'POST /api/bricks/media/categories': 'editor',
-    'DELETE /api/bricks/media/categories/:slug': 'admin',
+    'DELETE /api/bricks/media/categories/:slug': 'editor',
+    'PATCH /api/bricks/media/categories/:slug': 'editor',
     'PATCH /api/bricks/media/:id': 'editor',
-    'DELETE /api/bricks/media/:id': 'admin',
+    'DELETE /api/bricks/media/:id': 'editor',
+    'POST /api/bricks/media/:id/restore': 'editor',
+    'GET /api/bricks/media/trash': 'viewer',
+    'DELETE /api/bricks/media/trash': 'admin',
+    'DELETE /api/bricks/media/trash/:id': 'admin',
     'GET /api/bricks/users': 'admin',
     'POST /api/bricks/users': 'admin',
     // Свой профиль — любой вошедший: наблюдателю это единственное доступное
@@ -72,17 +77,42 @@ const EXPECTED_ACCESS: Record<string, TBricksAccessRequirement> = {
     'GET /api/bricks/templates/:id': 'viewer',
     'PATCH /api/bricks/templates/:id': 'editor',
     'POST /api/bricks/templates/:id/thumbnail': 'editor',
-    // Удаление шаблона — администратору, как и удаление страницы: обе операции
-    // уничтожают сущность, восстановить которую нечем
+    // Deleting a template stays with the admin: nothing restores it, and nobody owns
+    // a template the way an author owns a page
     'DELETE /api/bricks/templates/:id': 'admin',
     'GET /api/bricks/:id/versions': 'viewer',
     'GET /api/bricks/:id/versions/:versionId': 'viewer',
     'POST /api/bricks/:id/versions/:versionId/restore': 'editor',
+    'GET /api/bricks/access/candidates': 'editor',
+    'GET /api/bricks/:id/access': 'viewer',
+    'PATCH /api/bricks/:id/access': 'editor',
     'GET /api/bricks/:id': 'viewer',
     'PUT /api/bricks/:id': 'editor',
     'PATCH /api/bricks/:id': 'editor',
-    'DELETE /api/bricks/:id': 'admin',
+    // The role lets an editor through, the handler narrows it to the author of the page
+    'DELETE /api/bricks/:id': 'editor',
 };
+
+/** Sample values of the route parameters: the policy reads the path a request carries */
+const ROUTE_PARAM_SAMPLES: Record<string, string> = {
+    ':id': '7',
+    ':versionId': '3',
+    ':slug': 'photos',
+    '**:address': 'blog/post',
+};
+
+/**
+ * Turns a route of the manifest into a path a request to it carries.
+ *
+ * @param route - The route with its parameters.
+ * @returns The path with sample values in place of the parameters.
+ */
+function toRequestPath(route: string): string {
+    return route
+        .split('/')
+        .map((segment) => ROUTE_PARAM_SAMPLES[segment] ?? segment)
+        .join('/');
+}
 
 /**
  * Собирает пути файлов-обработчиков в дереве ручек (от runtimeDir, без .ts).
@@ -155,21 +185,17 @@ describe('BRICKS_API_HANDLERS: манифест /api/bricks/**', () => {
         expect(pairs).toHaveLength(new Set(pairs).size);
     });
 
-    it('соблюдает утверждённую матрицу прав: удаление — админу, записи — редактору, чтение — наблюдателю', () => {
+    it('соблюдает утверждённую матрицу прав на пути, который несёт запрос', () => {
         for (const entry of BRICKS_API_HANDLERS) {
             const method = (entry.method ?? 'get').toUpperCase();
             const key = `${method} ${entry.route}`;
 
             expect(EXPECTED_ACCESS, key).toHaveProperty(key);
 
-            const isOpen = !requiresAuth(
-                entry.route,
-                method,
-                'database',
-                DEFAULT_BRICKS_ROUTE_PREFIXES
-            );
+            const path = toRequestPath(entry.route);
+            const isOpen = !requiresAuth(path, method, 'database', DEFAULT_BRICKS_ROUTE_PREFIXES);
 
-            expect(isOpen ? null : resolveRequiredAccess(entry.route, method), key).toBe(
+            expect(isOpen ? null : resolveRequiredAccess(path, method), key).toBe(
                 EXPECTED_ACCESS[key]
             );
         }

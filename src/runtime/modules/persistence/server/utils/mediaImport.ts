@@ -1,7 +1,7 @@
 /**
  * The import of existing files from the publication storage into the media
- * database — the handler of POST /api/bricks/media/import, an administrator
- * operation over the whole managed prefix at once.
+ * database — the handler of POST /api/bricks/media/import, an editor operation
+ * over the whole managed prefix at once.
  */
 import { useBricksPublishAdapter, useBricksStorageAdapter } from '../registry';
 import { isMediaVariantFilename } from './mediaVariants';
@@ -165,8 +165,8 @@ export async function importMediaFromStorage(): Promise<IMediaItem[]> {
     let payloads: ICreateMediaPayload[];
 
     // Reading the whole bucket comes BEFORE the first write: a failure in the
-    // middle of a mixed read-write pass would answer the administrator with an
-    // error over a library that is already half-filled, and which files made it in
+    // middle of a mixed read-write pass would answer the caller with an error
+    // over a library that is already half-filled, and which files made it in
     // would be told apart by hand. A refusal of the reading phase costs nothing —
     // nothing has been written, and a repeat of the request starts over
     try {

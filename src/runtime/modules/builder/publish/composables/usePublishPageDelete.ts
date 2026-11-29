@@ -8,6 +8,7 @@ import type {
 
 // Utils
 import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
+import { isPageAccessDeniedError } from '../utils/requestErrors';
 import { getPublishedPagePath } from '../../../common/utils/bricks/routePaths';
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
 
@@ -95,7 +96,9 @@ export function usePublishPageDelete(
      * where it was, and the retry is at hand. An abort by the waiting ceiling
      * closes it: the outcome is unknown, the page may have been deleted, and the
      * message about it asks outright to refresh the data first (the store re-reads
-     * the list itself) rather than to retry.
+     * the list itself) rather than to retry. A refusal of the page access closes it
+     * too: the page went to another author meanwhile, a retry would be refused the
+     * same way, and the re-read list has taken the trash button off the row.
      */
     async function confirmDeletePage(): Promise<void> {
         const page = pendingDeletePage.value;
@@ -117,7 +120,7 @@ export function usePublishPageDelete(
                     : t('bricks.publish.dashboard.toasts.deleteFailed');
             options.onNotify(message, 'error');
 
-            if (isRequestTimeoutError(error)) {
+            if (isRequestTimeoutError(error) || isPageAccessDeniedError(error)) {
                 closeDeleteConfirmation(true);
             }
         } finally {

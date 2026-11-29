@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * @description The details panel of the selected page: the publication switch with
- * the live URL, the meta form, the OG image, the routing, the versions, the schema
- * and the actions on the page.
+ * the live URL, the meta form, the OG image, the routing (an optional section of the
+ * module, `usePublishPageSections`), the versions, the page code, the schema and the
+ * actions on the page. The page code and the schema close the list, as they close the
+ * builder settings: the part a developer looks for comes after the part an editor fills.
  *
  * Decisions held by the markup: with no right to edit, the publication switch stays
  * on screen but blocked — it is also the only place the published state of a page is
@@ -13,9 +15,16 @@
  * `expectedRevision`, and the second one would get a 409, forcing a person to pick
  * the JSON file all over again — the precondition allows no loss of data, but the
  * conflict here would be man-made. The copy is a creation of a page (an editor's
- * right), the deletion an administrator's. The side of the delete button is `xl`,
+ * right), the deletion the author's or an admin's. The side of the delete button is `xl`,
  * that is 40, to line up with "Duplicate" next to it: the `md` kit button is 39 tall,
  * and a smaller side read as a button sagging in the pair.
+ *
+ * A page closed to this editor reads like a page of a viewer: the notice at the top
+ * says who keeps it, the fields are blocked, and the footer swaps its pair — the copy
+ * becomes the main action, because it is the way to work with the page, and the
+ * builder opens for viewing only. The "Access" section stands right after the
+ * publication: closing a page is as much a fact about it as being published. It is
+ * not drawn without accounts (the basic mode), where nobody can be an author.
  */
 
 // #region Imports
@@ -29,6 +38,8 @@ import type { IPublishDetailsPanelProps, IPublishDetailsPanelEmits } from '../ty
 import { formatPageDate } from '../../../common/utils/bricks/dates';
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
 import { getPublishedPagePath } from '../../../common/utils/bricks/routePaths';
+import { isPageClosedToEditor } from '../utils/pageAccessView';
+import { canDeletePage, readPageAccessFields } from '../../../common/utils/pageAccess';
 
 // Vue
 import { computed } from 'vue';
@@ -37,6 +48,7 @@ import { useI18n } from 'vue-i18n';
 // Composables
 import { usePublishPageForm } from '../composables/usePublishPageForm';
 import { usePublishDetailsUrl } from '../composables/usePublishDetailsUrl';
+import { usePublishPageSections } from '../composables/usePublishPageSections';
 import { useBuilderPermissions } from '../../core/composables/useBuilderPermissions';
 
 // Components
@@ -44,11 +56,14 @@ import BricksButton from '../../../ui/base/button/BricksButton.vue';
 import BricksCloseButton from '../../../ui/base/modal/BricksCloseButton.vue';
 import BricksIconButton from '../../../ui/base/icon-button/BricksIconButton.vue';
 import BuilderPublishSeoFields from './BuilderPublishSeoFields.vue';
+import BuilderPublishPageCodeFields from './BuilderPublishPageCodeFields.vue';
 import BuilderPublishPublicationCard from './BuilderPublishPublicationCard.vue';
 import BuilderPublishDetailsPanelOgImage from './BuilderPublishDetailsPanelOgImage.vue';
 import BuilderPublishDetailsPanelRouting from './BuilderPublishDetailsPanelRouting.vue';
 import BuilderPublishDetailsPanelVersions from './BuilderPublishDetailsPanelVersions.vue';
 import BuilderPublishDetailsPanelSchema from './BuilderPublishDetailsPanelSchema.vue';
+import BuilderPublishPageAccessNotice from './BuilderPublishPageAccessNotice.vue';
+import BuilderPublishPageAccessSection from './BuilderPublishPageAccessSection.vue';
 // #endregion
 
 // #region Props
@@ -65,7 +80,8 @@ const emit = defineEmits<IPublishDetailsPanelEmits>();
 
 // #region Data
 const { t } = useI18n();
-const { canEdit, canDelete } = useBuilderPermissions();
+const { canEdit: canEditByRole, viewer } = useBuilderPermissions();
+const { isRoutingEnabled } = usePublishPageSections();
 
 const {
     title,
@@ -109,6 +125,15 @@ const { liveUrl, liveHref, copyLiveUrl } = usePublishDetailsUrl({
 // #endregion
 
 // #region Computed
+const isClosedToMe = computed<boolean>(() => isPageClosedToEditor(viewer.value, props.page));
+
+/** An admin deletes any page, an editor the one they are the author of */
+const canDelete = computed<boolean>(() =>
+    canDeletePage(viewer.value, readPageAccessFields(props.page))
+);
+
+const canEdit = computed<boolean>(() => canEditByRole.value && !isClosedToMe.value);
+
 const panelSubtitle = computed<string>(() => {
     const created = t('bricks.publish.dashboard.details.created', {
         date: formatPageDate(props.page.createdAt),
@@ -252,6 +277,12 @@ defineExpose({
         </div>
 
         <div :class="[$style.content, 'bricks-scrollbox']">
+            <BuilderPublishPageAccessNotice
+                v-if="isClosedToMe"
+                placement="panel"
+                :author-name="props.page.authorName ?? null"
+            />
+
             <BuilderPublishPublicationCard
                 :published="props.page.published"
                 :live-url="liveUrl"
@@ -261,14 +292,14 @@ defineExpose({
                 @copy-url="handleCopyUrl"
             />
 
+            <BuilderPublishPageAccessSection v-if="viewer.userId !== null" :page="props.page" />
+
             <BuilderPublishSeoFields
                 v-model:title="title"
                 v-model:pagename="pagename"
                 v-model:description="description"
                 v-model:keywords="keywords"
                 v-model:noindex="noindex"
-                v-model:head-code="headCode"
-                v-model:body-end-code="bodyEndCode"
                 :errors="errors"
                 :disabled="isSaving || !canEdit"
             />
@@ -282,6 +313,7 @@ defineExpose({
             />
 
             <BuilderPublishDetailsPanelRouting
+                v-if="isRoutingEnabled"
                 v-model:url-prefix="urlPrefix"
                 v-model:subdomain="subdomain"
                 :page="props.page"
@@ -291,14 +323,23 @@ defineExpose({
 
             <BuilderPublishDetailsPanelVersions
                 :page="props.page"
+                :is-read-only="isClosedToMe"
                 @restore="handleRestoreVersion"
                 @notify="handleVersionsNotify"
+            />
+
+            <BuilderPublishPageCodeFields
+                v-model:head-code="headCode"
+                v-model:body-end-code="bodyEndCode"
+                :errors="errors"
+                :disabled="isSaving || !canEdit"
             />
 
             <BuilderPublishDetailsPanelSchema
                 :page="props.page"
                 :is-importing="props.isImporting"
                 :is-saving="isSaving"
+                :is-read-only="isClosedToMe"
                 @import-file="handleImportFile"
             />
 
@@ -323,7 +364,22 @@ defineExpose({
             </div>
         </div>
 
-        <div :class="$style.footer">
+        <div v-if="isClosedToMe" :class="$style.footer">
+            <BricksButton
+                size="md"
+                variant="primary"
+                block
+                :disabled="props.isDuplicating"
+                @click="handleDuplicate"
+            >
+                {{ t('bricks.publish.dashboard.details.makeCopy') }}
+            </BricksButton>
+            <BricksButton size="md" variant="secondary" block @click="handleEdit">
+                {{ t('bricks.publish.dashboard.details.openForView') }}
+            </BricksButton>
+        </div>
+
+        <div v-else :class="$style.footer">
             <BricksButton
                 size="md"
                 variant="primary"

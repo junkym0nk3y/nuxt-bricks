@@ -41,6 +41,10 @@ function makeStoredPage(overrides: Partial<IBricksPageRow> = {}): IBricksPageRow
         revision: 7,
         createdAt: '2026-08-01T00:00:00.000Z',
         updatedAt: '2026-08-01T00:00:00.000Z',
+        authorId: null,
+        authorName: null,
+        accessRestricted: false,
+        editorIds: [],
         ...overrides,
     };
 }

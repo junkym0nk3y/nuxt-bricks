@@ -4,9 +4,8 @@
  * Медиатека как раздел дашборда: что видно в рейле и шапке, и что стоит за
  * действиями поверхности, когда кнопок уже нет.
  *
- * Границы разные и обе проверяются от роли, а не от админа: сам раздел виден
- * всем (файлы — сведения), загрузка и правка метаданных начинаются с `editor`, а
- * удаление файла — только `admin`.
+ * Границы проверяются от роли, а не от админа: сам раздел виден всем (файлы —
+ * сведения), загрузка, правка метаданных и удаление в корзину начинаются с `editor`.
  */
 
 // #region Imports
@@ -25,7 +24,14 @@ import { mount } from '@vue/test-utils';
 // #endregion
 
 // #region Mocks
-const { requestContext, mediaStoreMock, uploadFilesMock, uploadBridge } = vi.hoisted(() => ({
+const {
+    requestContext,
+    mediaStoreMock,
+    trashStoreMock,
+    showActionToastMock,
+    uploadFilesMock,
+    uploadBridge,
+} = vi.hoisted(() => ({
     requestContext: { role: 'admin' as TBricksUserRole },
     mediaStoreMock: {
         items: [] as unknown[],
@@ -36,6 +42,11 @@ const { requestContext, mediaStoreMock, uploadFilesMock, uploadBridge } = vi.hoi
         updateItemCategory: vi.fn(() => Promise.resolve()),
         removeItem: vi.fn(() => Promise.resolve()),
     },
+    trashStoreMock: {
+        reloadTrashIfSeen: vi.fn(),
+        restoreItem: vi.fn(() => Promise.resolve()),
+    },
+    showActionToastMock: vi.fn(),
     uploadFilesMock: vi.fn(() => Promise.resolve()),
     // Композабл загрузки подменён, чтобы дотянуться до `resolveCategory`: именно
     // он решает, в какую категорию лягут файлы, а вызывает его сама загрузка
@@ -77,6 +88,14 @@ vi.mock('../../src/runtime/modules/common/composables/useApiClient', () => ({
 
 vi.mock('../../src/runtime/modules/builder/media/stores/media', () => ({
     useMediaStore: () => mediaStoreMock,
+}));
+
+vi.mock('../../src/runtime/modules/builder/media/stores/mediaTrash', () => ({
+    useMediaTrashStore: () => trashStoreMock,
+}));
+
+vi.mock('../../src/runtime/modules/builder/core/composables/useBuilderToast', () => ({
+    useBuilderToast: () => ({ showToast: vi.fn(), showActionToast: showActionToastMock }),
 }));
 
 vi.mock('../../src/runtime/modules/builder/media/composables/useMediaUpload', () => ({
@@ -318,13 +337,13 @@ describe('Поверхность медиатеки: что стоит за де
         surface.categoryFilter.value = 'promo';
         surface.selectItem(MEDIA_ITEM);
         surface.setOptimization({ format: 'original', quality: 60, maxWidth: 640 });
-        surface.requestDelete();
+        surface.setTrashOpen(true);
 
         surface.resetSurface();
 
         expect(surface.categoryFilter.value).toBe('all');
         expect(surface.selectedItemId.value).toBeNull();
-        expect(surface.isDeleteConfirmOpen.value).toBe(false);
+        expect(surface.isTrashOpen.value).toBe(false);
         expect(surface.uploadOptimization.value).toEqual({
             format: 'webp',
             quality: 80,
@@ -334,42 +353,50 @@ describe('Поверхность медиатеки: что стоит за де
 
     // Загрузка перетаскиванием остаётся достижимой у роли с убранной кнопкой:
     // приёмник накрывает всю сетку раздела
-    it('наблюдатель не грузит файлы и не правит метаданные', async () => {
+    it('наблюдатель не грузит, не правит и не удаляет файлы', async () => {
         const { surface } = createSurface('viewer');
 
         surface.selectItem(MEDIA_ITEM);
         await surface.uploadFiles([new File(['x'], 'photo.webp', { type: 'image/webp' })]);
         await surface.updateMeta({ filename: 'renamed.webp' });
         await surface.updateCategory('promo');
+        await surface.trashSelected();
 
         expect(uploadFilesMock).not.toHaveBeenCalled();
         expect(mediaStoreMock.updateItemMeta).not.toHaveBeenCalled();
         expect(mediaStoreMock.updateItemCategory).not.toHaveBeenCalled();
+        expect(mediaStoreMock.removeItem).not.toHaveBeenCalled();
     });
 
-    it('редактор правит метаданные, но файл не удаляет', async () => {
+    it('редактор правит метаданные файла', async () => {
         const { surface } = createSurface('editor');
 
         surface.selectItem(MEDIA_ITEM);
         await surface.updateMeta({ filename: 'renamed.webp' });
-        await surface.confirmDelete();
 
         expect(mediaStoreMock.updateItemMeta).toHaveBeenCalledWith(42, {
             filename: 'renamed.webp',
         });
-        expect(mediaStoreMock.removeItem).not.toHaveBeenCalled();
     });
 
-    it('администратор удаляет файл и закрывает вместе с ним панель деталей', async () => {
-        const { surface } = createSurface('admin');
+    // Подтверждения нет: путь назад — кнопка тоста, и второе её нажатие не должно
+    // слать второй restore — файл уже вернулся, и сервер ответил бы 404
+    it('редактор отправляет файл в корзину без подтверждения и возвращает его один раз', async () => {
+        const { surface } = createSurface('editor');
 
         surface.selectItem(MEDIA_ITEM);
-        surface.requestDelete();
-        await surface.confirmDelete();
+        await surface.trashSelected();
 
         expect(mediaStoreMock.removeItem).toHaveBeenCalledWith(42);
         expect(surface.selectedItemId.value).toBeNull();
-        expect(surface.isDeleteConfirmOpen.value).toBe(false);
+
+        const [offer] = showActionToastMock.mock.calls[0] as [{ onAction: () => void }];
+
+        offer.onAction();
+        offer.onAction();
+
+        expect(trashStoreMock.restoreItem).toHaveBeenCalledTimes(1);
+        expect(trashStoreMock.restoreItem).toHaveBeenCalledWith(42);
     });
 
     it('прочитанный список повторно не запрашивается', async () => {

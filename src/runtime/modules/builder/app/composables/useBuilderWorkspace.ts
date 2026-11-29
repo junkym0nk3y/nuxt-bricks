@@ -20,14 +20,12 @@ import { useBuilderShortcuts } from './useBuilderShortcuts';
 import { useBuilderToast } from '../../core/composables/useBuilderToast';
 import { useBricksConfig } from '../../../common/composables/useBricksConfig';
 import { useBricksDevices } from '../../../common/composables/useBricksDevices';
-import { findRemovedDeviceKeys } from '../../core/utils/deviceKeyCleanup';
 import { BRICKS_DEVICES_KEY } from '../../../common/constants/injectionKeys';
 import { useBricksStyles } from '../../../common/composables/useBricksStyles';
 import { useResponsiveVisibilityStyles } from '../../../layouts-blocks/composables/useResponsiveVisibilityStyles';
 import { useResponsiveLayoutStyles } from '../../../layouts-blocks/composables/useResponsiveLayoutStyles';
 
 // Pinia
-import { useComponentsStore } from '../../core/stores/components';
 import { useSidebarStore } from '../../core/stores/sidebar';
 import { useCanvasStore } from '../../core/stores/canvas';
 import { usePublishStore } from '../../publish/stores/publish';
@@ -50,7 +48,6 @@ export function useBuilderWorkspace(options: TBuilderWorkspaceOptions): IUseBuil
     const { inlineMediaBridge, sessionToken } = options;
 
     // #region Stores & Composables
-    const componentsStore = useComponentsStore();
     const sidebarStore = useSidebarStore();
     const canvasStore = useCanvasStore();
     const publishStore = usePublishStore();
@@ -70,29 +67,18 @@ export function useBuilderWorkspace(options: TBuilderWorkspaceOptions): IUseBuil
     // former sizes.
     const { resolvePageDevices } = useBricksDevices();
 
+    //
+    // The watcher follows the set and does not touch the schema. The overrides of a
+    // device that left the set are dropped by the devices window alone
+    // (`BuilderShellSidebarPublishView.handleSaveDevices`): its confirmation promises
+    // that deletion. Done here, on every change of the set, it also hit the sources that
+    // promise nothing of the kind — an imported file cut the overrides out of the
+    // replaced canvas and its history (undo brought the blocks back without them), and a
+    // restored draft cut out the keys its own schema had kept
     watch(
         () => publishStore.currentFormState.viewportConfig,
-        (config, previousConfig) => {
-            const previousKeys = canvasStore.devices.map((device) => device.key);
-            const devices = resolvePageDevices(config ?? null);
-
-            canvasStore.setDevices(devices);
-
-            // The first run (immediate) has nothing to compare against: there was
-            // no former set yet, and every key of the schema would come out as
-            // "disappeared"
-            if (previousConfig === undefined) {
-                return;
-            }
-
-            const removed = findRemovedDeviceKeys(
-                previousKeys,
-                devices.map((device) => device.key)
-            );
-
-            if (removed.size > 0) {
-                componentsStore.stripDeviceKeys(removed);
-            }
+        (config) => {
+            canvasStore.setDevices(resolvePageDevices(config ?? null));
         },
         { immediate: true, deep: true, flush: 'sync' }
     );

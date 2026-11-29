@@ -2,11 +2,14 @@
 // Types
 import type { IBricksSchema } from '../../../common/types/brick';
 import type { IBricksPageAddress } from '../../../common/types/pageAddress';
+import type { IBuilderDraftEntry } from '../../publish/types/builderDrafts';
 import type { IBuilderSessionOptions } from '../types/session';
 
 // Utils
 import { isRequestTimeoutError } from '../../../common/utils/apiRequestPolicy';
 import { isSamePageAddress } from '../../../common/utils/bricks/pageAddress';
+import { readPageAccessFields } from '../../../common/utils/pageAccess';
+import { writePageAccessFieldsInList } from '../../publish/utils/pagesListWrite';
 import { isSnapshotEqual } from '../../publish/utils/draftSnapshots';
 import { getBuilderDraft } from '../../publish/utils/draftStorage';
 import { fetchPageRequest } from '../../publish/utils/publishApi';
@@ -150,6 +153,17 @@ export function useBuilderSession(options: IBuilderSessionOptions) {
     onScopeDispose(abandonSessionOperations);
 
     /**
+     * Reads the draft of the address being opened — by the editing right alone (why — in
+     * IBuilderSessionOptions), so it is called once that right is final for the session.
+     *
+     * @param address - The page address out of the URL.
+     * @returns The stored draft; null — none, or no right to edit.
+     */
+    function readSessionDraft(address: IBricksPageAddress): IBuilderDraftEntry | null {
+        return canEdit.value ? getBuilderDraft(draftPrincipal, address) : null;
+    }
+
+    /**
      * Brings the builder stores to the state of the page being opened: the saved
      * version or a clean canvas, plus the handling of a found draft. It throws
      * outwards — the session then stays unready and the autosave does not write its
@@ -177,8 +191,6 @@ export function useBuilderSession(options: IBuilderSessionOptions) {
         }
 
         const existingPage = publishStore.getPageByAddress(address);
-        // A draft is read by the editing right alone (why — in IBuilderSessionOptions)
-        const draft = canEdit.value ? getBuilderDraft(draftPrincipal, address) : null;
 
         if (existingPage) {
             publishStore.startEditingPage(existingPage.id);
@@ -191,6 +203,22 @@ export function useBuilderSession(options: IBuilderSessionOptions) {
             if (!isCurrentSession(generation)) {
                 return;
             }
+
+            // The lock was taken by the row of the cached list; the point lookup is the
+            // fresher word on the access, and the lock follows the row
+            // (`useBuilderPageLock`). Without it a page reopened by its author while this
+            // tab held the list stayed read-only here until a reload
+            writePageAccessFieldsInList(
+                publishStore,
+                existingPage.id,
+                readPageAccessFields(fullPage)
+            );
+
+            // The draft is read only now, by the right the fresh access leaves. Read by the
+            // cached row, a page reopened since was opened without its draft, and the
+            // autosave, finding the canvas equal to the saved version, removed the draft
+            // nobody had been offered; a page closed since offered a draft it cannot save
+            const draft = readSessionDraft(address);
 
             componentsStore.loadSchema(fullPage.schema, { resetHistory: true });
 
@@ -225,6 +253,11 @@ export function useBuilderSession(options: IBuilderSessionOptions) {
         }
 
         publishStore.startNewPublish();
+
+        // Read once the form has let the former page go: until then the lock of that page
+        // stood (a move back from a closed page onto an address not created yet), the
+        // draft went unread, and the autosave of the empty canvas then wrote over it
+        const draft = readSessionDraft(address);
         publishStore.setCurrentFormField('pagename', address.pagename);
         // The prefix out of the URL is part of the address being opened as well:
         // without it the form of a new page would save it into the root, while the

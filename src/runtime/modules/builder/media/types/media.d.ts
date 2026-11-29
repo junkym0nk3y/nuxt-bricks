@@ -1,6 +1,7 @@
 /**
  * Contracts of the components of the media gallery.
- * The contracts of the composables of the domain live in `composables.d.ts`; the
+ * The trash and the deletions that fill it live in `trash.d.ts`; the contracts of the
+ * composables of the domain in `composables.d.ts`; the
  * contract data types (`IMediaItem`, the API responses, `TMediaGalleryContext`) in
  * `common/types/media.d.ts`; the server-side processing types in
  * `persistence/types/media.d.ts`.
@@ -62,40 +63,175 @@ export interface IMediaUploadProgress {
     filename: string;
 }
 
-export interface IMediaGalleryFiltersProps {
-    categoryFilter: string;
-    categories: IMediaCategory[];
-    /** How many files each category holds, by slug — the counter of a tab */
-    categoryCounts: Record<string, number>;
+/** The view of the media library: the grid of tiles or the table */
+export type TMediaGalleryView = 'grid' | 'list';
+
+/**
+ * The order of the files in the view: the newest upload first, by name, or by type —
+ * grouped by kind (images, video, documents), then by format.
+ */
+export type TMediaGallerySort = 'recent' | 'name' | 'type';
+
+/**
+ * How a folder answers a search string:
+ * - `none` — there is no search;
+ * - `match` — files inside match, or its caption or description does: the folder is lit;
+ * - `muted` — nothing in it matches: the folder steps back but stays in place.
+ */
+export type TMediaFolderSearchState = 'none' | 'match' | 'muted';
+
+/** A folder as the views draw it: a category of the library with its file count */
+export interface IMediaFolderEntry {
+    slug: string;
+    label: string;
+    /** A short note on the folder; an empty string — none */
+    description: string;
+    /** How many files on offer lie in the folder */
+    count: number;
+    /** How many files in it match the search string; 0 without a search */
+    matchCount: number;
+    searchState: TMediaFolderSearchState;
+}
+
+/**
+ * The row over the view: the crumbs on the left, the order, the view toggle and the
+ * actions on the right.
+ */
+export interface IMediaGalleryToolbarProps {
+    /** The open folder; null — the root */
+    currentFolder: IMediaCategory | null;
+    /** A search string is typed — a new folder is not offered among the results */
+    isSearching: boolean;
+    view: TMediaGalleryView;
+    sort: TMediaGallerySort;
     /**
-     * How many files the media library holds in total — the counter of the "All"
-     * tab; `null` — the contents have not been read yet, and the counter is not
-     * drawn at all: a zero in its place would claim that there are no files.
+     * How many files lie in the trash, for its entry; null — the surface has no trash
+     * view (the gallery modal) and the entry is not drawn
      */
-    totalCount: number | null;
-    /** A category is being created — the input field is in its waiting state */
-    isCreatingCategory: boolean;
+    trashCount?: number | null;
 }
 
-export interface IMediaGalleryFiltersEmits {
-    'update:categoryFilter': [value: string];
-    'create-category': [label: string];
-    'delete-category': [slug: string];
+export interface IMediaGalleryToolbarEmits {
+    'open-root': [];
+    'move-item': [itemId: number, folder: string];
+    'update:view': [value: string];
+    'update:sort': [value: string];
+    'request-folder-create': [];
+    'open-trash': [];
 }
 
-export interface IMediaGalleryCategoryTabsProps {
-    modelValue: string;
+export interface IMediaGalleryBreadcrumbsProps {
+    currentFolder: IMediaCategory | null;
+    /** The trash is open: the crumbs read "Media library › Trash" */
+    isTrashOpen?: boolean;
+}
+
+export interface IMediaGalleryBreadcrumbsEmits {
+    'open-root': [];
+    /** A file let go over the root crumb: out of its folder */
+    'move-item': [itemId: number, folder: string];
+}
+
+export interface IMediaGalleryFolderCardProps {
+    folder: IMediaFolderEntry;
+    /** A moved file stands over the card — it would land here if let go */
+    isDropTarget: boolean;
+}
+
+export interface IMediaGalleryFolderCardEmits {
+    open: [];
+    rename: [];
+    delete: [];
+}
+
+/** The description of the open folder, under the crumbs, with its editing in place */
+export interface IMediaGalleryFolderDescriptionProps {
+    folder: IMediaCategory;
+}
+
+export interface IMediaGalleryFolderDescriptionEmits {
+    /** A refused save: the field stays open with the typed text, the message goes up */
+    error: [message: string];
+}
+
+/** The name field of a folder: a card in the grid, a row of the table */
+export type TMediaGalleryFolderNameFieldLayout = 'card' | 'row';
+
+export interface IMediaGalleryFolderNameFieldProps {
+    /** The folders there are — a duplicate is looked for among them */
     categories: IMediaCategory[];
-    categoryCounts: Record<string, number>;
-    /** `null` — the contents have not been read yet, the "All" counter is hidden */
-    totalCount: number | null;
-    /** The managing mode: the categories show their delete crosses */
-    isManaging: boolean;
+    /** The folder is being written — the field waits */
+    isSaving: boolean;
+    layout: TMediaGalleryFolderNameFieldLayout;
+    /** The folder being renamed; null — the field names a new one */
+    folder?: Pick<IMediaCategory, 'slug' | 'label'> | null;
 }
 
-export interface IMediaGalleryCategoryTabsEmits {
-    'update:modelValue': [value: string];
-    'delete-category': [slug: string];
+export interface IMediaGalleryFolderNameFieldEmits {
+    submit: [label: string];
+    cancel: [];
+}
+
+/**
+ * The open view of the library in either of its looks. The surfaces hand it what to
+ * draw and take back what the person did; which look is on is theirs to keep.
+ */
+export interface IMediaGalleryBrowserProps {
+    view: TMediaGalleryView;
+    items: IMediaItem[];
+    folders: IMediaFolderEntry[];
+    categories: IMediaCategory[];
+    selectedItemId: number | null;
+    showSkeleton: boolean;
+    /**
+     * The caption of the open folder for the upload tile; null — the root. The tile
+     * stays under a search as well: the crumbs then name the scope of the search, and
+     * the tile is what still tells where an upload lands
+     */
+    uploadFolderLabel: string | null;
+    isFolderCreateOpen: boolean;
+    isCreatingFolder: boolean;
+    /** The folder whose name field is open; null — none */
+    renamingFolderSlug: string | null;
+    isRenamingFolder: boolean;
+}
+
+export interface IMediaGalleryBrowserEmits {
+    select: [item: IMediaItem];
+    preview: [item: IMediaItem];
+    upload: [];
+    'open-folder': [slug: string];
+    'delete-folder': [slug: string];
+    'move-item': [itemId: number, folder: string];
+    'create-folder': [label: string];
+    'cancel-folder-create': [];
+    'rename-folder': [slug: string];
+    'submit-folder-rename': [label: string];
+    'cancel-folder-rename': [];
+}
+
+export interface IMediaGalleryListProps {
+    items: IMediaItem[];
+    folders: IMediaFolderEntry[];
+    /** The folders there are — the name field looks for a duplicate among them */
+    categories: IMediaCategory[];
+    /** The folder whose name field stands in place of its row; null — none */
+    renamingFolderSlug: string | null;
+    isRenamingFolder: boolean;
+    selectedItemId: number | null;
+    /** Show a skeleton row on top of the files (an upload is running) */
+    showSkeleton: boolean;
+}
+
+export interface IMediaGalleryListEmits {
+    select: [item: IMediaItem];
+    preview: [item: IMediaItem];
+    'open-folder': [slug: string];
+    'delete-folder': [slug: string];
+    'move-item': [itemId: number, folder: string];
+    'rename-folder': [slug: string];
+    'submit-folder-rename': [label: string];
+    'cancel-folder-rename': [];
 }
 
 export interface IMediaGalleryUploadControlsProps {
@@ -144,6 +280,8 @@ export interface IMediaGalleryDropOverlayProps {
     maxVideoSizeMb: number;
     maxDocumentSizeMb: number;
     optimization: IBricksMediaOptimization;
+    /** The open folder the files will land in; null — the root of the library */
+    folderLabel?: string | null;
 }
 
 /**
@@ -186,6 +324,8 @@ export interface IMediaGalleryGridProps {
     showSkeleton: boolean;
     /** Show the upload target tile as the first cell */
     showUploadTile: boolean;
+    /** The caption of the open folder for the upload tile; null — the root */
+    uploadFolderLabel?: string | null;
 }
 
 export interface IMediaGalleryGridEmits {
@@ -195,19 +335,19 @@ export interface IMediaGalleryGridEmits {
 }
 
 /**
- * The body of the "Media" section of the dashboard: the track of categories, the
- * grid and the drop target.
+ * The body of the "Media" section of the dashboard: the crumbs, the folders, the view
+ * and the drop target.
  *
- * The category, the selected file and the upload parameters arrive as props rather
- * than living inside: the upload button stands in the header of the dashboard and
- * the details panel in a slot of the shell, that is, both of them outside the
- * section. What is left to the section is what is entirely its own: managing the
- * categories, filtering the list and the dragging of files.
+ * The open folder, the selected file and the upload parameters arrive as props rather
+ * than living inside: the upload button stands in the header of the dashboard, the
+ * folder list in its rail and the details panel in a slot of the shell, that is, all
+ * of them outside the section. What is left to the section is what is entirely its
+ * own: managing the folders, filtering the list and the dragging of files.
  */
 export interface IMediaSectionProps {
     /** The search string out of the dashboard header */
     searchQuery: string;
-    /** The active category of the track */
+    /** The open folder: a slug, or the root value */
     categoryFilter: string;
     /** The selected file — a highlighted tile; `null` — nothing is selected */
     selectedItemId: number | null;
@@ -224,10 +364,17 @@ export interface IMediaSectionProps {
      * are counted from it.
      */
     configuredMaxWidth: number;
+    /**
+     * The trash is open in place of the library. Held by the host along with the open
+     * folder: the "Media" item of the rail leads out of the trash the way it leads out of
+     * a folder.
+     */
+    isTrashOpen: boolean;
 }
 
 export interface IMediaSectionEmits {
     'update:categoryFilter': [value: string];
+    'update:isTrashOpen': [value: boolean];
     'update:uploadOptimization': [value: IBricksMediaOptimization];
     select: [item: IMediaItem];
     preview: [item: IMediaItem];
@@ -238,7 +385,7 @@ export interface IMediaSectionEmits {
      * truth about which file types are accepted.
      */
     'request-upload': [];
-    /** An empty result: drop the category and the search string in one go */
+    /** An empty result: drop the search string and the kind in one go */
     'reset-filters': [];
     notify: [message: string, variant: TMediaNotifyVariant];
 }

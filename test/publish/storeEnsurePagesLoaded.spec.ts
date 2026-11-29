@@ -50,8 +50,9 @@ describe('usePublishStore.ensurePagesLoaded: полнота списка', () =>
                 })
         );
 
-        const first = store.ensurePagesLoaded();
-        const second = store.ensurePagesLoaded();
+        // The Pinia devtools of a dev build give every action call a proxy of its own
+        const first = store.ensurePagesLoaded.call(new Proxy(store, {}));
+        const second = store.ensurePagesLoaded.call(new Proxy(store, {}));
 
         expect(apiFetcherMock).toHaveBeenCalledTimes(1);
 

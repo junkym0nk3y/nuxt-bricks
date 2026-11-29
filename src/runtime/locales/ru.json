@@ -310,6 +310,7 @@
                 },
                 "filters": {
                     "all": "Все",
+                    "mine": "Мои",
                     "published": "Опубликованные",
                     "drafts": "Черновики"
                 },
@@ -323,7 +324,10 @@
                     "duplicate": "Дублировать",
                     "delete": "Удалить",
                     "thumbnailPreview": "Открыть превью страницы",
-                    "saveAsTemplate": "Сохранить как шаблон"
+                    "saveAsTemplate": "Сохранить как шаблон",
+                    "byAuthor": "{author} · {date}",
+                    "you": "Вы",
+                    "readOnly": "Только просмотр"
                 },
                 "empty": {
                     "title": "Пока нет ни одной страницы",
@@ -380,6 +384,8 @@
                     "save": "Сохранить изменения",
                     "cancel": "Отменить",
                     "openInEditor": "Открыть в редакторе",
+                    "makeCopy": "Сделать копию",
+                    "openForView": "Открыть на просмотр",
                     "toasts": {
                         "saved": "Изменения сохранены",
                         "saveFailed": "Не удалось сохранить изменения",
@@ -496,7 +502,12 @@
                 "headLabel": "Код в конце head",
                 "bodyEndLabel": "Код в конце body"
             },
-            "layout": "Раскладка",
+            "schemaTransfer": {
+                "label": "Схема JSON",
+                "hint": "Экспорт сохраняет холст вместе с набором устройств в JSON-файл. Импорт заменяет содержимое холста — и набор устройств, если файл его несёт; на сервер изменения уйдут после «Сохранить».",
+                "saveInProgress": "Импорт не применён: страница сохраняется. Повторите после сохранения"
+            },
+            "layout": "Layout",
             "urlPrefix": "Префикс URL",
             "socialImage": "Изображение OG/Twitter",
             "preview": {
@@ -507,7 +518,60 @@
                 "componentUnavailable": "{name} недоступен",
                 "componentMissing": "Компонент не найден в библиотеке. Обновите bricks или схему."
             },
-            "templateSettingsTitle": "Оформление шаблона"
+            "templateSettingsTitle": "Оформление шаблона",
+            "access": {
+                "notice": {
+                    "title": "Только просмотр",
+                    "panelText": "Страницу ведёт {author}. Править её могут автор, редакторы из его списка и администраторы.",
+                    "panelTextNoAuthor": "Править страницу могут редакторы из списка и администраторы.",
+                    "builderText": "Страницу ведёт {author} — изменения здесь не сохраняются. Чтобы поработать со страницей, сделайте копию.",
+                    "builderTextNoAuthor": "Изменения здесь не сохраняются. Чтобы поработать со страницей, сделайте копию."
+                },
+                "saveDenied": "Сохранить не вышло: автор закрыл вам доступ",
+                "deleteDenied": "Удалить не вышло: страницу удаляют её автор и администраторы",
+                "saveAsCopy": "Сохранить копией",
+                "saveAsCopyStale": "Копию уже не сохранить: в билдере открыта другая страница.",
+                "removeEditor": "Убрать {name} из списка",
+                "toasts": {
+                    "loadFailed": "Не удалось загрузить доступ к странице",
+                    "saveFailed": "Не удалось изменить доступ к странице",
+                    "manageDenied": "Менять доступ к странице может только её автор или администратор",
+                    "editorRemoved": "{name} больше не в списке",
+                    "undo": "Вернуть",
+                    "authorChanged": "Автор страницы теперь {name}"
+                },
+                "section": {
+                    "title": "Доступ",
+                    "titleCount": "Доступ · {count}",
+                    "restrict": "Закрыть доступ",
+                    "openHint": "Сейчас страницу правит любой редактор.",
+                    "closedHint": "Править могут автор, редакторы из списка и администраторы.",
+                    "noAuthorHint": "У страницы нет автора — закрыть доступ нельзя.",
+                    "manageHint": "Закрыть доступ может автор страницы или администратор.",
+                    "loading": "Загрузка…",
+                    "authorBadge": "Автор",
+                    "noEditors": "В списке пока никого.",
+                    "listInactive": "Список заработает, когда доступ будет закрыт.",
+                    "addEditor": "Добавить редактора",
+                    "changeAuthor": "Сменить автора",
+                    "assignAuthor": "Назначить автора",
+                    "adminsHint": "Администраторы правят любую страницу и в список не входят."
+                },
+                "picker": {
+                    "search": "Найти по имени или логину",
+                    "loading": "Загрузка…",
+                    "empty": "Редакторов пока нет",
+                    "notFound": "Никого не нашлось",
+                    "editorsHint": "Только редакторы: администраторы и так правят любую страницу, а зрителям правка недоступна.",
+                    "cancel": "Отмена",
+                    "transfer": "Передать",
+                    "assign": "Назначить"
+                },
+                "bar": {
+                    "whoCanEdit": "Кто может редактировать",
+                    "andAdmins": "И все администраторы — они правят любую страницу."
+                }
+            }
         },
         "media": {
             "galleryTitle": "Управление медиа-контентом",
@@ -522,12 +586,10 @@
             "uploadFailed": "Не удалось загрузить файл",
             "uploadFailedForFile": "«{name}»: {message}",
             "updateMetaFailed": "Не удалось сохранить название и описание",
-            "updateCategoryFailed": "Не удалось изменить категорию",
-            "deleteImageTitle": "Удалить изображение?",
-            "deleteImageDescription": "Это действие нельзя отменить. Изображение будет удалено безвозвратно.",
+            "updateCategoryFailed": "Не удалось переместить файл",
             "fullscreen": "Полноэкранный просмотр",
             "download": "Скачать",
-            "categoryLabel": "Категория",
+            "categoryLabel": "Папка",
             "searchPlaceholder": "Поиск по имени или alt",
             "nameLabel": "Имя",
             "filenamePlaceholder": "Имя файла",
@@ -539,9 +601,6 @@
             "fileTooLarge": "{type} «{name}» превышает лимит {max} МБ",
             "fileTypeUnsupported": "«{name}»: поддерживаются изображения, видео и документы PDF, DOCX, XLSX",
             "fileNotOffered": "«{name}» сюда не подходит: здесь выбирают файлы другого типа",
-            "categories": {
-                "all": "Все"
-            },
             "resolver": {
                 "title": "Найдены новые изображения",
                 "globalAction": "Действие для всех:",
@@ -552,7 +611,6 @@
                 "apply": "Применить",
                 "importedWithoutComparison": "Схема импортирована без проверки медиатеки: она недоступна, изображения оставлены как есть"
             },
-            "categoryFilterLabel": "Фильтр по категории",
             "emptyNoUploadsHint": "Перетащите файлы в окно или нажмите «Загрузить»",
             "emptyNoUploadsSectionHint": "Перетащите файлы в эту область или нажмите «Загрузить»",
             "resetFilter": "Сбросить фильтр",
@@ -560,20 +618,19 @@
             "librarySummary": "файлов в медиатеке: {count} · {size}",
             "altUnusedForVideo": "у видео alt не используется",
             "altUnusedForDocument": "у документа alt не используется",
-            "categoryLoadFailed": "Не удалось загрузить категории",
-            "categoryListResponseInvalid": "Сервер вернул список категорий в неизвестном формате",
-            "categoryCreate": "Создать категорию",
+            "categoryLoadFailed": "Не удалось загрузить папки",
+            "categoryListResponseInvalid": "Сервер вернул список папок в неизвестном формате",
+            "categoryCreate": "Новая папка",
             "categoryCreateConfirm": "Создать",
-            "categoryCreateFailed": "Не удалось создать категорию",
-            "categoryNamePlaceholder": "Название категории",
-            "categoryDuplicate": "Категория «{name}» уже есть",
-            "categoryUnknown": "Такой категории больше нет — обновите список и выберите заново",
-            "categoryDelete": "Удалить категорию «{name}»",
-            "categoryDeleteTitle": "Удалить категорию «{name}»?",
-            "categoryDeleteDescription": "Категория будет удалена, файлов без категории станет больше на {count}. Сами файлы останутся в медиатеке.",
-            "categoryDeleteFailed": "Не удалось удалить категорию",
-            "categoryManage": "Управление категориями",
-            "categoryManageDone": "Готово",
+            "categoryCreateFailed": "Не удалось создать папку",
+            "categoryNamePlaceholder": "Название папки",
+            "categoryDuplicate": "Папка «{name}» уже есть",
+            "categoryUnknown": "Такой папки больше нет — обновите список и выберите заново",
+            "categoryDelete": "Удалить папку «{name}»",
+            "categoryDeleteFailed": "Не удалось удалить папку",
+            "categoryRename": "Переименовать папку «{name}»",
+            "categoryRenameConfirm": "Сохранить",
+            "categoryRenameFailed": "Не удалось переименовать папку",
             "upload": {
                 "optionsTitle": "Параметры оптимизации",
                 "formatLabel": "Формат",
@@ -586,6 +643,7 @@
                 "paramsSummary": "{format} · q{quality} · до {maxWidth}px",
                 "progress": "Загружаю {current} из {total} · {name}",
                 "dropNow": "Отпустите — к загрузке: {count}",
+                "dropNowTo": "Отпустите — в «{name}»: {count}",
                 "progressShort": "Загружаю {current} из {total}"
             },
             "summary": {
@@ -600,7 +658,22 @@
             "uploadFiles": "Загрузить",
             "tileUpload": "Загрузить файлы",
             "tileUploadHint": "или перетащите сюда",
-            "noCategory": "Без категории",
+            "libraryRoot": "Медиатека",
+            "breadcrumbs": "Расположение в медиатеке",
+            "folderType": "Папка",
+            "folderFileCount": "файлов: {count}",
+            "emptyFolder": "В папке пока нет файлов",
+            "emptyFolderNothingToPick": "В этой папке нет подходящих файлов",
+            "emptyFolderHint": "Перетащите файлы сюда или нажмите «Загрузить»",
+            "tileUploadTo": "Загрузить в «{name}»",
+            "viewLabel": "Вид медиатеки",
+            "viewGrid": "Сетка",
+            "viewList": "Список",
+            "columns": {
+                "type": "Тип",
+                "actions": "Действия"
+            },
+            "noCategory": "Без папки",
             "details": {
                 "about": "О файле",
                 "size": "Размер",
@@ -616,12 +689,69 @@
             "fullscreenFor": "Полноэкранный просмотр файла {filename}",
             "downloadFor": "Скачать файл {filename}",
             "fileInputLabel": "Выберите файлы для загрузки",
-            "kindFilter": {
-                "label": "Тип файла",
-                "all": "Все типы",
-                "image": "Изображения",
-                "video": "Видео",
-                "document": "Документы"
+            "sort": {
+                "label": "Сортировка",
+                "recent": "Сначала новые",
+                "name": "По имени",
+                "type": "По типу"
+            },
+            "folderFoundCount": "найдено: {count}",
+            "searchFound": "найдено: {count}",
+            "searchFoundSplit": "найдено: {count} — {here} в корне, {inFolders} в папках",
+            "folderDelete": {
+                "title": "Удалить папку «{name}»?",
+                "question": "В папке файлов: {count}. Что с ними сделать?",
+                "toRoot": "Перенести файлы в корень",
+                "toRootHint": "Папка исчезнет, а файлы останутся в медиатеке без папки.",
+                "withFiles": "Удалить вместе с файлами",
+                "withFilesHint": "Файлы уйдут в корзину. Пока её не очистили, их можно вернуть.",
+                "empty": "В папке нет файлов — удалится только она сама.",
+                "confirm": "Удалить папку"
+            },
+            "folderDeleted": {
+                "empty": "Папка «{name}» удалена",
+                "toRoot": "Папка «{name}» удалена · в корень перенесено файлов: {count}",
+                "toTrash": "Папка «{name}» удалена · в корзину ушло файлов: {count}"
+            },
+            "folderDescription": {
+                "label": "Описание папки",
+                "placeholder": "Что лежит в папке и по каким правилам",
+                "add": "Добавить описание",
+                "edit": "Изменить описание",
+                "saveFailed": "Не удалось сохранить описание папки"
+            },
+            "trash": {
+                "title": "Корзина",
+                "entryCount": "Корзина · {count}",
+                "summary": "в корзине: {count} · {size} · пока корзину не очистили, файлы открываются по ссылке",
+                "moved": "Файл перемещён в корзину",
+                "undo": "Вернуть",
+                "restored": "Файл восстановлен",
+                "restoredNamed": "Файл «{name}» восстановлен",
+                "restore": "Восстановить",
+                "purgeFor": "Удалить «{filename}» навсегда",
+                "empty": "Очистить корзину",
+                "emptyTitle": "Корзина пуста",
+                "emptyHint": "Удалённые файлы попадают сюда, и их можно вернуть, пока корзину не очистили",
+                "emptyConfirmTitle": "Очистить корзину?",
+                "emptyConfirmDescription": "Файлов: {count} ({size}) удалятся навсегда — из базы и из хранилища. Страницы, где они стоят, покажут пустое место. Отменить это нельзя.",
+                "emptyConfirm": "Очистить",
+                "purgeConfirmTitle": "Удалить «{name}» навсегда?",
+                "purgeConfirmDescription": "Файл удалится из базы и из хранилища. Страницы, где он стоит, покажут пустое место. Отменить это нельзя.",
+                "purgeConfirm": "Удалить навсегда",
+                "purged": "Файл «{name}» удалён навсегда",
+                "emptied": "Корзина очищена · удалено файлов: {count}",
+                "emptiedPartly": "Удалено файлов: {purged}, не удалось: {failed} — они остались в корзине",
+                "openAction": "Открыть корзину",
+                "loadFailed": "Не удалось загрузить корзину",
+                "restoreFailed": "Не удалось восстановить файл",
+                "purgeFailed": "Не удалось удалить файл навсегда",
+                "emptyFailed": "Не удалось очистить корзину",
+                "columns": {
+                    "folder": "Был в папке",
+                    "deletedAt": "Удалён",
+                    "deletedBy": "Удалил"
+                }
             }
         },
         "schema": {

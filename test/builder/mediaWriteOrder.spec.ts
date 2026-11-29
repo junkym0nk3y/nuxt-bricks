@@ -113,7 +113,7 @@ describe('media store: порядок ответов записи', () => {
 
         const patching = store.updateItemCategory(1, 'promo');
         // Категорию удалили, пока PATCH летел: сервер снял её со своих файлов
-        store.clearCategoryLocally('promo');
+        store.clearCategoryLocally('promo', 'root');
 
         resolvePatch?.(buildItem({ id: 1, category: 'promo' }));
         await patching;
@@ -138,12 +138,39 @@ describe('media store: порядок ответов записи', () => {
         const patching = store.updateItemCategory(1, 'photos');
         // Удалили «Промо», пока летело назначение «Фото»: к этому PATCH'у
         // удаление отношения не имеет
-        store.clearCategoryLocally('promo');
+        store.clearCategoryLocally('promo', 'root');
 
         resolvePatch?.(buildItem({ id: 1, category: 'photos' }));
         await patching;
 
         expect(store.items[0]?.category).toBe('photos');
+    });
+
+    it('файл, который сервер увёл из папки до её удаления с файлами, возвращает перечитывание', async () => {
+        const store = useMediaStore();
+        store.items = [buildItem({ id: 1, category: 'promo' })];
+
+        let resolvePatch: ((item: unknown) => void) | undefined;
+        apiFetcherMock.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    resolvePatch = resolve;
+                })
+        );
+
+        const patching = store.updateItemCategory(1, 'photos');
+        // The server moved the file before it deleted the folder with its files, but the
+        // answer of the deletion came first: locally the file left by its old folder
+        store.clearCategoryLocally('promo', 'trash');
+
+        apiFetcherMock.mockResolvedValueOnce({
+            success: true,
+            items: [buildItem({ id: 1, category: 'photos' })],
+        });
+        resolvePatch?.(buildItem({ id: 1, category: 'photos' }));
+        await patching;
+
+        await vi.waitFor(() => expect(store.items[0]?.category).toBe('photos'));
     });
 
     it('номера записей удалённого элемента не копятся', async () => {
