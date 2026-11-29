@@ -3,9 +3,28 @@
  * @description Text editor toolbar: groups of buttons, selects, an editable
  * select and a color picker.
  *
- * The expandable group carries a `min-width` equal to the width of the
- * font-family group in the design: in a narrow sidebar it pushes the font size
- * onto the next row, while in a wide modal the row stays single.
+ * The groups wrap in the order the configuration gives them, and that order is the layout:
+ * in the 35rem properties panel the font (family, size, color), the marks with the
+ * metrics and the paragraph with the inserts take three rows, and a wide modal keeps one.
+ * The font-family group wraps at its 10rem basis and then takes the rest of its row, so
+ * the toolbar spans its host: shrunk to its content, it left the font select at those
+ * 10rem in the modal, where the row has room to spare. A basis by content would follow the
+ * longest font name of the project and decide the rows of the panel on its own. At the
+ * 17rem of the former design it no longer fit beside the marks once the link joined them,
+ * and the toolbar fell apart into four ragged rows.
+ *
+ * The narrowest host is the card of an accordion item, about 27rem, less a scrollbar where
+ * the system keeps one. A row there holds at most about 25.4rem: the font group at its
+ * basis, the longest size the select shows before the ellipsis and the color. That is why
+ * the groups stand 0.4rem off their separators, half the gap between the rows: at the
+ * former 0.8rem a long size or a classic scrollbar brought the fourth row back. A wider
+ * control in these rows does the same. The compact toolbar over the canvas keeps its 0.6rem:
+ * it floats above the text and no host width holds its rows.
+ *
+ * A separator stands before a group rather than after it, and the toolbar clips the one
+ * before the group that opens a row: a border after the group hung at the end of every
+ * row the wrap broke. The image button joins the last group (the inserts) instead of a
+ * group of its own; a separator less keeps the third row inside the panel.
  */
 
 // #region Imports
@@ -88,7 +107,7 @@ function getTooltipText(title: string): string {
 <template>
     <div :class="[$style.BricksTextEditorToolbar, { [$style._compact]: props.compact }]">
         <div
-            v-for="group in props.groups"
+            v-for="(group, index) in props.groups"
             :key="group.name"
             :class="[
                 $style.toolbarGroup,
@@ -217,32 +236,32 @@ function getTooltipText(title: string): string {
                     <BricksToolbarColorPicker v-else :item="item" />
                 </template>
             </template>
-        </div>
 
-        <div v-if="props.showImageInsert" :class="$style.imageInsertGroup">
-            <BricksTooltip v-if="props.useTooltips">
-                <template #activator>
-                    <button
-                        type="button"
-                        :class="$style.toolbarButton"
-                        @mousedown.prevent
-                        @click="emit('requestImage')"
-                    >
-                        <BricksIcon icon="ta:outline-photo" />
-                    </button>
-                </template>
-                <BricksTooltipHint :text="getTooltipText('Insert Image')" />
-            </BricksTooltip>
-            <button
-                v-else
-                type="button"
-                :title="getTooltipText('Insert Image')"
-                :class="$style.toolbarButton"
-                @mousedown.prevent
-                @click="emit('requestImage')"
-            >
-                <BricksIcon icon="ta:outline-photo" />
-            </button>
+            <template v-if="props.showImageInsert && index === props.groups.length - 1">
+                <BricksTooltip v-if="props.useTooltips">
+                    <template #activator>
+                        <button
+                            type="button"
+                            :class="$style.toolbarButton"
+                            @mousedown.prevent
+                            @click="emit('requestImage')"
+                        >
+                            <BricksIcon icon="ta:outline-photo" />
+                        </button>
+                    </template>
+                    <BricksTooltipHint :text="getTooltipText('Insert Image')" />
+                </BricksTooltip>
+                <button
+                    v-else
+                    type="button"
+                    :title="getTooltipText('Insert Image')"
+                    :class="$style.toolbarButton"
+                    @mousedown.prevent
+                    @click="emit('requestImage')"
+                >
+                    <BricksIcon icon="ta:outline-photo" />
+                </button>
+            </template>
         </div>
     </div>
 </template>
@@ -251,24 +270,29 @@ function getTooltipText(title: string): string {
 .BricksTextEditorToolbar {
     --toolbar-btn-size: 2.6rem;
     --toolbar-gap: 0.8rem;
+    --toolbar-group-gap: 0.4rem;
     --toolbar-font-size: 1.2rem;
     --toolbar-select-flex: 1 1 auto;
     --toolbar-select-min-width: 0;
     --toolbar-select-max-width: none;
 
+    overflow-x: clip;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--toolbar-gap);
+    gap: var(--toolbar-gap) calc(var(--toolbar-group-gap) * 2 + 1px);
+    width: 100%;
 
     &._compact {
         --toolbar-btn-size: 2.4rem;
         --toolbar-gap: 0.6rem;
+        --toolbar-group-gap: 0.6rem;
         --toolbar-select-flex: 0 0 auto;
         --toolbar-select-min-width: auto;
         --toolbar-select-max-width: 12rem;
 
         align-self: flex-start;
+        width: auto;
         max-width: 100%;
 
         .toolbarGroup._expandable {
@@ -279,20 +303,24 @@ function getTooltipText(title: string): string {
 }
 
 .toolbarGroup {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.2rem;
-    padding-right: var(--toolbar-gap);
-    border-right: 1px solid var(--bricks-base-200);
 
-    &:last-child {
-        padding-right: 0;
-        border-right: none;
+    &:not(:first-child):before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(-1 * var(--toolbar-group-gap) - 1px);
+        width: 1px;
+        background-color: var(--bricks-base-200);
     }
 
     &._expandable {
-        flex: 1 1 auto;
-        min-width: 17rem;
+        flex: 1 1 10rem;
+        min-width: 10rem;
     }
 }
 
@@ -389,10 +417,5 @@ function getTooltipText(title: string): string {
         border-color: var(--bricks-primary);
         outline: none;
     }
-}
-
-.imageInsertGroup {
-    display: flex;
-    align-items: center;
 }
 </style>

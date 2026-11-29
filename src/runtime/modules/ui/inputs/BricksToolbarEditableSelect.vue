@@ -49,16 +49,21 @@ const EMPTY_OPTION_SENTINEL = '__bricks-empty__';
 
 // #region Computed
 /**
- * Short display of the current value for the trigger button. An empty value shows
- * the label of the matching option ("Auto", for instance).
+ * Short display of the current value for the trigger button: the value itself, and the
+ * label of the empty option ("Auto", for instance) while nothing is set. The label of a
+ * preset is longer than its value ("700 Bold" against "700") and pushed the row of the
+ * sidebar toolbar past its width.
  */
 const displayValue = computed<string>(() => {
     if (props.item.hideValue) {
         return '';
     }
 
-    const match = props.item.options.find((opt) => opt.value === props.item.value);
-    return match ? match.label : props.item.value;
+    if (props.item.value) {
+        return props.item.value;
+    }
+
+    return props.item.options.find((opt) => opt.value === '')?.label ?? '';
 });
 
 /**

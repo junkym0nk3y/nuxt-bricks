@@ -172,44 +172,9 @@ export function createToolbarConfig({
         currentLetterSpacing.value = letterSpacing;
     }
 
+    // The order of the groups is the composition of the toolbar rows in the properties
+    // panel; how they wrap is described at `BricksTextEditorToolbar`
     return [
-        // Text formatting (B, I, U) and the link
-        {
-            name: 'marks',
-            items: [
-                {
-                    label: 'B',
-                    title: 'Bold',
-                    run: () => editor.chain().focus().toggleBold().run(),
-                    isActive: () => editor.isActive('bold'),
-                },
-                {
-                    label: 'I',
-                    title: 'Italic',
-                    run: () => editor.chain().focus().toggleItalic().run(),
-                    isActive: () => editor.isActive('italic'),
-                },
-                {
-                    label: 'U',
-                    title: 'Underline',
-                    run: () => editor.chain().focus().toggleUnderline().run(),
-                    isActive: () => editor.isActive('underline'),
-                },
-                // The link sits with the rest of the marks; the button is absent on
-                // the surfaces that have not mounted the link modal
-                ...(onRequestLink
-                    ? [
-                          {
-                              icon: 'ta:outline-link',
-                              title: 'Link',
-                              run: onRequestLink,
-                              isActive: () => editor.isActive('link'),
-                          },
-                      ]
-                    : []),
-            ],
-        },
-
         // Font choice
         {
             name: 'font-family',
@@ -254,6 +219,56 @@ export function createToolbarConfig({
                         return Number.isFinite(num) && num > 0;
                     },
                 },
+            ],
+        },
+
+        // Text color
+        {
+            name: 'text-color',
+            items: [
+                {
+                    type: 'color',
+                    title: 'Text Color',
+                    value: currentColor.value,
+                    onChange: setTextColor,
+                },
+            ],
+        },
+
+        // Text formatting (B, I, U) and the link
+        {
+            name: 'marks',
+            items: [
+                {
+                    label: 'B',
+                    title: 'Bold',
+                    run: () => editor.chain().focus().toggleBold().run(),
+                    isActive: () => editor.isActive('bold'),
+                },
+                {
+                    label: 'I',
+                    title: 'Italic',
+                    run: () => editor.chain().focus().toggleItalic().run(),
+                    isActive: () => editor.isActive('italic'),
+                },
+                {
+                    label: 'U',
+                    title: 'Underline',
+                    run: () => editor.chain().focus().toggleUnderline().run(),
+                    isActive: () => editor.isActive('underline'),
+                },
+                // The link sits with the rest of the marks; the button is absent on
+                // the surfaces that have not mounted the link modal
+                ...(onRequestLink
+                    ? [
+                          {
+                              icon: 'ta:outline-link',
+                              title: 'Link',
+                              run: onRequestLink,
+                              isActive: () => editor.isActive('link'),
+                          },
+                      ]
+                    : []),
             ],
         },
 
@@ -347,19 +362,6 @@ export function createToolbarConfig({
             ],
         },
 
-        // Text color
-        {
-            name: 'text-color',
-            items: [
-                {
-                    type: 'color',
-                    title: 'Text Color',
-                    value: currentColor.value,
-                    onChange: setTextColor,
-                },
-            ],
-        },
-
         // Text alignment
         {
             name: 'text-align',
@@ -410,9 +412,9 @@ export function createToolbarConfig({
             ],
         },
 
-        // Divider (a horizontal rule)
+        // Inserts: the horizontal rule; the toolbar adds the image button to the last group
         {
-            name: 'divider',
+            name: 'insert',
             items: [
                 {
                     icon: 'ta:outline-separator',
