@@ -6,6 +6,9 @@ import { useComponentsStore } from '../../core/stores/components';
 import { useBuilderPermissions } from '../../core/composables/useBuilderPermissions';
 // #endregion
 
+/** A character a Latin layout prints: printable ASCII or a letter of the Latin script */
+const LATIN_LAYOUT_CHARACTER = /^[\x20-\x7E\p{Script=Latin}]$/u;
+
 /**
  * The hotkeys of the builder: Delete/Backspace (removal), Ctrl/Cmd+C/V (copy and
  * paste), Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (undo/redo), Escape (dropping the
@@ -46,6 +49,35 @@ export function useBuilderShortcuts() {
     }
 
     /**
+     * Checks whether a keyboard event carries the given letter of a shortcut.
+     *
+     * A character a Latin layout printed decides by itself: Ctrl+Z stays on the key a French
+     * or a Dvorak layout puts Z on, and the keys sitting where QWERTY has Z, C and V stay
+     * what they print — ";" of Dvorak, "à" and "." of BÉPO — instead of turning into a second
+     * undo or paste. A layout of another script reports a character of its own: with the
+     * Russian one on Windows, Ctrl+C arrives as the Cyrillic Es, and copy, paste, undo and
+     * redo used to stay silent. Only such a character, or a key name like "Process", leaves
+     * the decision to the physical key.
+     *
+     * And only without Alt: the physical key brings back the plain shortcut, it does not
+     * add new ones. Windows keeps Ctrl and Alt on a combination the layout gives no AltGr
+     * character for, so Ctrl+Alt+Z of the Russian layout would turn into an undo.
+     *
+     * @param event - The keyboard event.
+     * @param letter - Lowercase Latin letter of the shortcut.
+     * @returns true when the event carries the letter.
+     */
+    function isShortcutLetter(event: KeyboardEvent, letter: string): boolean {
+        const key = event.key.toLowerCase();
+
+        if (LATIN_LAYOUT_CHARACTER.test(key)) {
+            return key === letter;
+        }
+
+        return !event.altKey && event.code === `Key${letter.toUpperCase()}`;
+    }
+
+    /**
      * Handles the hotkey removing a component (Delete/Backspace).
      *
      * @param event - The keyboard event.
@@ -70,7 +102,7 @@ export function useBuilderShortcuts() {
      * @returns true when the event has been handled.
      */
     function handleCopyShortcut(event: KeyboardEvent): boolean {
-        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') {
+        if (!(event.ctrlKey || event.metaKey) || !isShortcutLetter(event, 'c')) {
             return false;
         }
         if (!componentsStore.selectedComponent) {
@@ -88,7 +120,7 @@ export function useBuilderShortcuts() {
      * @returns true when the event has been handled.
      */
     function handlePasteShortcut(event: KeyboardEvent): boolean {
-        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'v') {
+        if (!(event.ctrlKey || event.metaKey) || !isShortcutLetter(event, 'v')) {
             return false;
         }
         event.preventDefault();
@@ -125,7 +157,7 @@ export function useBuilderShortcuts() {
      * @param event - The keyboard event.
      */
     function handleUndoRedoShortcut(event: KeyboardEvent): void {
-        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') {
+        if (!(event.ctrlKey || event.metaKey) || !isShortcutLetter(event, 'z')) {
             return;
         }
         event.preventDefault();
