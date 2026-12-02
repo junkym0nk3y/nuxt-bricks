@@ -4,10 +4,11 @@
  * typed as a number there is `BricksInput`, and a track is what photo cropping
  * needs — the scale is chosen by eye, not by typing a figure.
  *
- * The behavior (keyboard, step, dragging, RTL) comes from reka-ui, as with the
- * other fields of the kit. Our part is a single thumb instead of a range:
- * `SliderRoot` works with an array of values, while a number goes out, because
- * no consumer has two thumbs and a second one would mean a different component.
+ * A native `<input type="range">`: the keyboard, the step, dragging and the
+ * accessible role come from the browser. The kit otherwise builds its fields on
+ * reka-ui, but its `SliderRoot` cost about 3.4 KB gzip of the builder bundle for the
+ * one track of the photo crop, while the native control does the same for a single
+ * thumb — and no consumer has two thumbs.
  */
 
 // #region Imports
@@ -16,9 +17,6 @@ import type { IBricksSliderProps, IBricksSliderEmits } from './types.d.ts';
 
 // Vue
 import { computed } from 'vue';
-
-// Reka UI
-import { SliderRoot, SliderRange, SliderThumb, SliderTrack } from 'reka-ui';
 // #endregion
 
 // #region Props
@@ -35,23 +33,33 @@ const emit = defineEmits<IBricksSliderEmits>();
 // #endregion
 
 // #region Computed
-const modelValue = computed<number[]>(() => [props.value]);
+/**
+ * The filled share of the track for the gradient of the native track: a native range
+ * has no element of its own for the filled part.
+ *
+ * The edge of the fill always stays under the thumb: the thumb runs within the track
+ * by its own width, so at the share `p` it covers `[p * (W - T), p * (W - T) + T]`, and
+ * `p * W` falls inside that span.
+ */
+const fillStyle = computed<Record<string, string>>(() => {
+    const span = props.max - props.min;
+    const share = span > 0 ? (props.value - props.min) / span : 0;
+    const clamped = Math.min(1, Math.max(0, share));
+
+    return { '--slider-fill': `${clamped * 100}%` };
+});
 // #endregion
 
 // #region Methods
 /**
- * Sends the first value out as a number.
+ * Sends the new value out as a number.
  *
- * An empty array is cut off: reka reports a change at the moment the thumb is
- * removed too, and an `undefined` in a numeric prop would turn the scale into
- * `NaN`.
- *
- * @param value - Thumb values from reka.
+ * @param event - The input event of the native range.
  */
-function handleValueChange(value: number[] | undefined): void {
-    const [next] = value ?? [];
+function onInput(event: Event): void {
+    const next = (event.target as HTMLInputElement).valueAsNumber;
 
-    if (typeof next !== 'number' || next === props.value) {
+    if (Number.isNaN(next) || next === props.value) {
         return;
     }
 
@@ -61,73 +69,113 @@ function handleValueChange(value: number[] | undefined): void {
 </script>
 
 <template>
-    <SliderRoot
-        :model-value="modelValue"
+    <input
+        type="range"
+        :value="props.value"
         :min="props.min"
         :max="props.max"
         :step="props.step"
         :disabled="props.disabled"
+        :aria-label="props.label"
         :class="$style.BricksSlider"
-        @update:model-value="handleValueChange"
-    >
-        <SliderTrack :class="$style.track">
-            <SliderRange :class="$style.range" />
-        </SliderTrack>
-
-        <SliderThumb :class="$style.thumb" :aria-label="props.label" />
-    </SliderRoot>
+        :style="fillStyle"
+        @input="onInput"
+    />
 </template>
 
 <style module lang="scss">
 .BricksSlider {
-    position: relative;
-    display: flex;
-    align-items: center;
+    --slider-track: linear-gradient(
+        to right,
+        var(--bricks-primary-500) var(--slider-fill),
+        var(--bricks-base-200) var(--slider-fill)
+    );
+
+    display: block;
     width: 100%;
     height: 2rem;
-    touch-action: none;
-    user-select: none;
+    margin: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
 
-    &[data-disabled] {
+    &:dir(rtl) {
+        --slider-track: linear-gradient(
+            to left,
+            var(--bricks-primary-500) var(--slider-fill),
+            var(--bricks-base-200) var(--slider-fill)
+        );
+    }
+
+    &:disabled {
         opacity: 0.5;
         cursor: not-allowed;
     }
-}
-
-.track {
-    position: relative;
-    overflow: hidden;
-    flex: 1;
-    height: 0.4rem;
-    border-radius: var(--bricks-border-radius-pill);
-    background: var(--bricks-base-200);
-}
-
-.range {
-    position: absolute;
-    height: 100%;
-    border-radius: var(--bricks-border-radius-pill);
-    background: var(--bricks-primary-500);
-}
-
-.thumb {
-    display: block;
-    width: 1.6rem;
-    height: 1.6rem;
-    border-radius: var(--bricks-border-radius-pill);
-    border: 1px solid var(--bricks-primary-500);
-    background: var(--bricks-base-0);
-    transition: box-shadow var(--bricks-default-transition);
-    cursor: grab;
-    box-shadow: var(--bricks-shadow-sm);
 
     &:focus-visible {
         outline: none;
+    }
+
+    &::-webkit-slider-runnable-track {
+        height: 0.4rem;
+        border-radius: var(--bricks-border-radius-pill);
+        background: var(--slider-track);
+    }
+
+    &::-moz-range-track {
+        height: 0.4rem;
+        border-radius: var(--bricks-border-radius-pill);
+        background: var(--slider-track);
+    }
+
+    &::-webkit-slider-thumb {
+        box-sizing: border-box;
+        width: 1.6rem;
+        height: 1.6rem;
+        margin-top: -0.6rem;
+        border-radius: var(--bricks-border-radius-pill);
+        border: 1px solid var(--bricks-primary-500);
+        background: var(--bricks-base-0);
+        transition: box-shadow var(--bricks-default-transition);
+        cursor: grab;
+        box-shadow: var(--bricks-shadow-sm);
+        appearance: none;
+    }
+
+    &::-moz-range-thumb {
+        box-sizing: border-box;
+        width: 1.6rem;
+        height: 1.6rem;
+        border-radius: var(--bricks-border-radius-pill);
+        border: 1px solid var(--bricks-primary-500);
+        background: var(--bricks-base-0);
+        transition: box-shadow var(--bricks-default-transition);
+        cursor: grab;
+        box-shadow: var(--bricks-shadow-sm);
+    }
+
+    &:focus-visible::-webkit-slider-thumb {
         box-shadow: var(--bricks-shadow-focus);
     }
 
-    &:active {
+    &:focus-visible::-moz-range-thumb {
+        box-shadow: var(--bricks-shadow-focus);
+    }
+
+    &:active::-webkit-slider-thumb {
         cursor: grabbing;
+    }
+
+    &:active::-moz-range-thumb {
+        cursor: grabbing;
+    }
+
+    &:disabled::-webkit-slider-thumb {
+        cursor: not-allowed;
+    }
+
+    &:disabled::-moz-range-thumb {
+        cursor: not-allowed;
     }
 }
 </style>
