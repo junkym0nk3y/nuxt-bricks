@@ -88,9 +88,8 @@ const resolvedEditorComponent = computed<Component>(() => {
 const resolvedEditorProps = computed<Record<string, unknown>>(() => {
     if (isMediaEditor.value) {
         // `disabled` travels here by hand: the media editors take a shape of their own
-        // rather than the normalized one, and without it a locked property would show
-        // working buttons — the pick writes through the gallery, past the guard of the
-        // change handler
+        // rather than the normalized one, and without it a disabled property would show
+        // working buttons
         return {
             label: props.variant.label,
             type: props.type,

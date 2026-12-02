@@ -42,12 +42,14 @@ vi.mock(
     '../../src/runtime/modules/builder/shell/sidebar/composables/useSidebarResponsiveScope',
     () => ({
         useSidebarResponsiveScope: () => ({
-            isResponsiveLayout: ref(false),
-            isResponsiveComponent: ref(false),
+            canSetPerDevice: ref(false),
+            isPerDeviceEnabled: ref(false),
             layoutDeviceScope: ref('desktop'),
-            hasResponsiveOverridesForScope: ref(false),
+            isScopeDifferentFromBase: ref(false),
             selectedComponentDataForVariants: computed(() => selectedForVariantsMock.value),
             handleSetLayoutDeviceScope: vi.fn(),
+            handleTogglePerDevice: vi.fn(),
+            handlePinBaseValueToDevices: vi.fn(),
             handleResetLayoutDeviceScopeOverrides: vi.fn(),
         }),
     })

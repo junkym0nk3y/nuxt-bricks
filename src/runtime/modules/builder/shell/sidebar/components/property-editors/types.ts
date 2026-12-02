@@ -117,7 +117,7 @@ export interface IPropertyImageGalleryEditorProps {
     label?: string;
     /** Configuration of the extra fields (title, tags) */
     fields?: IBrickGalleryFieldsConfig;
-    /** The editor is shown but takes no action (a device tab of a property nobody adapts) */
+    /** The editor is shown but takes no action */
     disabled?: boolean;
 }
 
@@ -136,11 +136,7 @@ export interface IPropertyMediaPickerProps {
     modelValue?: string;
     label?: string;
     type?: 'image' | 'video' | 'file';
-    /**
-     * The picker is shown but takes no action. Set on a device tab for a property the
-     * blocks do not adapt: an address of a file cannot differ per device — a media
-     * query has no way of swapping one.
-     */
+    /** The picker is shown but takes no action */
     disabled?: boolean;
 }
 
@@ -154,7 +150,7 @@ export interface IPropertyAccordionItemsEditorProps {
     label?: string;
     /** Editor of each text field of an item; an unset field keeps the rich editor */
     fields?: IBrickAccordionFieldsConfig;
-    /** The editor is shown but takes no action (a device tab of a property nobody adapts) */
+    /** The editor is shown but takes no action */
     disabled?: boolean;
 }
 

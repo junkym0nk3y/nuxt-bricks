@@ -2,8 +2,10 @@ import type { IComponentsPropertyActions, IComponentsStore } from '../types';
 import type { TBricksDeviceKey, TBrickPropValue } from '../../../../common/types/brick';
 
 // Utils
-import { scheduleHistorySave } from './historyDebounce';
+import { flushHistorySave, scheduleHistorySave } from './historyDebounce';
 import { withResponsiveProps } from '../../utils/responsiveProps';
+import { cloneComponentProps } from '../../../../common/utils/bricks/components';
+import { hasOwnKey } from '../../../../common/utils/safeRecord';
 
 /**
  * A string that holds a plain decimal number becomes one.
@@ -164,35 +166,143 @@ export const propertyActions: IComponentsPropertyActions = {
     },
 
     /**
-     * Removes every responsive override of one device.
+     * Gives each of the devices its own copy of the values, replacing whatever overrides
+     * the device held.
+     *
+     * This is how per-device editing starts: every device begins with the values the
+     * block has right now and from then on changes apart from the others. An override
+     * that merely inherited the base would follow every later edit of the base device,
+     * so a device the person never touched would still change under their hands. Empty
+     * values drop the overrides of the device: there is nothing it would differ in.
+     *
+     * The switch takes a history step of its own. An edit made a moment before is still
+     * waiting for its debounced entry, and a capture now would fold that edit into the
+     * switch: one undo would take back both.
      *
      * @param id - Id of the component.
-     * @param device - Device key of the set.
+     * @param devices - Device keys of the set that receive the copy.
+     * @param values - Values to copy, keyed by property name.
      */
-    resetComponentResponsivePropsForDevice(
+    spreadComponentPropsToDevices(
         this: IComponentsStore,
         id: string,
-        device: TBricksDeviceKey
+        devices: TBricksDeviceKey[],
+        values: Record<string, TBrickPropValue>
+    ) {
+        const component = this.getComponentById(id);
+        if (!component) {
+            console.warn('[Bricks Store] spreadComponentPropsToDevices: component not found', id);
+            return;
+        }
+
+        flushHistorySave(this);
+
+        const currentProps = component.props as Record<string, unknown>;
+        const responsive = { ...((currentProps.responsive ?? {}) as Record<string, unknown>) };
+        const hasValues = Object.keys(values).length > 0;
+
+        // Every device takes a copy of its own: one shared object would let an edit of
+        // a gallery array on one device land on all of them
+        for (const device of devices) {
+            if (hasValues) {
+                responsive[device] = cloneComponentProps(values);
+            } else {
+                delete responsive[device];
+            }
+        }
+
+        component.props = withResponsiveProps(currentProps, responsive);
+
+        this.saveToHistory();
+    },
+
+    /**
+     * Gives the devices that lack an override of the property a copy of the value. A
+     * device that already holds one keeps it.
+     *
+     * The history entry is debounced like an ordinary edit, so the copy and the edit of
+     * the base value that follows it undo as one step.
+     *
+     * @param id - Id of the component.
+     * @param devices - Device keys of the set to fill.
+     * @param propName - Name of the property.
+     * @param value - Value each device without an override gets.
+     */
+    fillComponentDeviceProp(
+        this: IComponentsStore,
+        id: string,
+        devices: TBricksDeviceKey[],
+        propName: string,
+        value: TBrickPropValue
+    ) {
+        const component = this.getComponentById(id);
+        if (!component) {
+            console.warn('[Bricks Store] fillComponentDeviceProp: component not found', id);
+            return;
+        }
+
+        const currentProps = component.props as Record<string, unknown>;
+        const responsive = { ...((currentProps.responsive ?? {}) as Record<string, unknown>) };
+
+        for (const device of devices) {
+            const overrides = (responsive[device] ?? {}) as Record<string, unknown>;
+
+            if (!hasOwnKey(overrides, propName)) {
+                responsive[device] = {
+                    ...overrides,
+                    [propName]: cloneComponentProps({ value }).value,
+                };
+            }
+        }
+
+        component.props = withResponsiveProps(currentProps, responsive);
+
+        scheduleHistorySave(this);
+    },
+
+    /**
+     * Folds the per-device values back into one: the given values become the base props
+     * and the overrides of the given devices are dropped.
+     *
+     * Only the devices of the set are dropped. A schema imported from a page with
+     * another set keeps the overrides of the devices this one lacks, and the
+     * confirmation of a set edit promises they survive until such a device returns.
+     *
+     * Like the spread, the switch takes a history step of its own.
+     *
+     * @param id - Id of the component.
+     * @param values - Values of the device the block collapses into, keyed by property
+     *   name.
+     * @param devices - Device keys of the set whose overrides are dropped.
+     */
+    collapseComponentResponsiveProps(
+        this: IComponentsStore,
+        id: string,
+        values: Record<string, TBrickPropValue>,
+        devices: TBricksDeviceKey[]
     ) {
         const component = this.getComponentById(id);
         if (!component) {
             console.warn(
-                '[Bricks Store] resetComponentResponsivePropsForDevice: component not found',
+                '[Bricks Store] collapseComponentResponsiveProps: component not found',
                 id
             );
             return;
         }
 
+        flushHistorySave(this);
+
         const currentProps = component.props as Record<string, unknown>;
-        const responsive = (currentProps.responsive ?? {}) as Record<string, unknown>;
+        const responsive = Object.fromEntries(
+            Object.entries((currentProps.responsive ?? {}) as Record<string, unknown>).filter(
+                ([device]) => !devices.includes(device)
+            )
+        );
 
-        if (!(device in responsive)) {
-            return;
-        }
-
-        const { [device]: _removed, ...rest } = responsive as Record<string, unknown>;
-
-        component.props = withResponsiveProps(currentProps, rest);
+        component.props = withResponsiveProps(
+            { ...currentProps, ...cloneComponentProps(values) },
+            responsive
+        );
 
         this.saveToHistory();
     },

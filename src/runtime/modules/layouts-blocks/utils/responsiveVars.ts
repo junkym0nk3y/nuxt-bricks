@@ -14,7 +14,7 @@ import {
 } from '../../common/constants/devices';
 
 // Utils
-import { hasOwnKey } from '../../common/utils/safeRecord';
+import { hasOwnKey, readOwnKey } from '../../common/utils/safeRecord';
 
 /**
  * Rounds a rem value to one decimal place.
@@ -123,15 +123,26 @@ export function makeResponsiveVars(
     key: string,
     transform: (v: unknown) => string = String
 ): Record<string, string> {
+    const baseValue = transform(base);
     const vars: Record<string, string> = {
-        [`${prefix}-${BASE_VAR_SUFFIX}`]: transform(base),
+        [`${prefix}-${BASE_VAR_SUFFIX}`]: baseValue,
     };
 
     for (const device of getOverriddenDeviceKeys(props)) {
         const overrides = getResponsiveOverrides(props, device);
 
-        if (hasOwnKey(overrides, key)) {
-            vars[`${prefix}-${device}`] = transform(overrides[key]);
+        if (!hasOwnKey(overrides, key)) {
+            continue;
+        }
+
+        const value = transform(overrides[key]);
+
+        // A device equal to the base needs no variable: the rule that picks the device
+        // value falls back to the base one by itself. The per-device mode of the panel
+        // gives every device a copy of every adaptive value, and without the skip each
+        // copy would be markup on every instance of the block
+        if (value !== baseValue) {
+            vars[`${prefix}-${device}`] = value;
         }
     }
 
@@ -200,8 +211,9 @@ export function makeResponsiveVarGroup(
     compute: (resolved: Record<string, unknown>) => Record<string, string>
 ): Record<string, string> {
     const vars: Record<string, string> = {};
+    const baseValues = compute(props);
 
-    for (const [name, value] of Object.entries(compute(props))) {
+    for (const [name, value] of Object.entries(baseValues)) {
         vars[`${prefix}-${name}-${BASE_VAR_SUFFIX}`] = value;
     }
 
@@ -214,8 +226,12 @@ export function makeResponsiveVarGroup(
 
         const resolved = { ...props, ...overrides };
 
+        // A variable equal to the base one is skipped for the reason given at
+        // `makeResponsiveVars`: the rule falls back to the base value by itself
         for (const [name, value] of Object.entries(compute(resolved))) {
-            vars[`${prefix}-${name}-${device}`] = value;
+            if (value !== readOwnKey(baseValues, name)) {
+                vars[`${prefix}-${name}-${device}`] = value;
+            }
         }
     }
 

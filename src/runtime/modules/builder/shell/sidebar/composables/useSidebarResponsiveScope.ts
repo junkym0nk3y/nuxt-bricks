@@ -1,5 +1,9 @@
 // Types
-import type { TBricksDeviceKey } from '../../../../common/types/brick';
+import type {
+    IPropertyDefinition,
+    TBricksDeviceKey,
+    TBrickPropValue,
+} from '../../../../common/types/brick';
 import type { IUseSidebarResponsiveScopeReturn } from '../types/composables';
 
 // Vue
@@ -13,133 +17,100 @@ import { useCanvasStore } from '../../../core/stores/canvas';
 import { BASE_DEVICE_KEY } from '../../../../common/constants/devices';
 
 // Utils
-import { getBlockDefinition } from '../../../../layouts-blocks/registry';
+import { hasOwnKey, readOwnKey } from '../../../../common/utils/safeRecord';
 
 /**
- * Responsive scope of the properties panel: whether the selected component is
- * responsive at all, which device tab is active, the merge of the overrides into the
- * props so the values can be previewed, and the sync of the scope with the canvas
- * viewport.
+ * Responsive scope of the properties panel: whether the values of the selection are set
+ * per device, which device tab is active, the merge of the overrides into the props so
+ * the values can be previewed, and the sync of the scope with the canvas viewport.
+ *
+ * Per-device editing is a mode the person switches on for a block. Without it the panel
+ * has no device tabs and every edit lands in the base props, whichever device the canvas
+ * shows: a block edited on a Mobile canvas used to have its plain fields locked there,
+ * and a person changing the text on that canvas saw the change refused. The mode is not
+ * a flag of its own in the schema — a block is set per device exactly while one of its
+ * devices holds values of its own, so schemas saved before the mode existed open in it
+ * whenever they carry overrides.
  */
 export function useSidebarResponsiveScope(): IUseSidebarResponsiveScopeReturn {
     const store = useComponentsStore();
     const canvasStore = useCanvasStore();
 
-    const isResponsiveLayout = computed<boolean>(() => {
-        const selected = store.selectedComponentData;
-        if (!selected) {
-            return false;
-        }
-
-        if (selected.component.type !== 'layout') {
-            return false;
-        }
-
-        return getBlockDefinition(selected.component.componentName)?.responsiveMode === 'all';
-    });
-
-    /**
-     * Whether the selected component has brick properties with `responsive: true`.
-     */
-    const hasResponsiveBrickValues = computed<boolean>(() => {
-        const selected = store.selectedComponentData;
-        if (!selected) {
-            return false;
-        }
-        return selected.properties.some((p) => p.responsive === true);
-    });
-
-    /**
-     * The component supports responsive values: either it is a layout component, or an
-     * ordinary one carrying responsive brick values.
-     */
-    const isResponsiveComponent = computed<boolean>(() => {
-        return isResponsiveLayout.value || hasResponsiveBrickValues.value;
-    });
-
     /**
      * The device picked for the panel: the canvas viewport, or the device tab picked
-     * last. Written by the watchers and the setter below; the panel reads it only
+     * last. Written by the watchers and the setters below; the panel reads it only
      * through the effective scope.
      */
     const pickedDeviceScope = ref<TBricksDeviceKey>(BASE_DEVICE_KEY);
 
-    /**
-     * The scope the panel actually edits under: the picked device for a component with
-     * adaptive properties, the base device for any other.
-     *
-     * A component without adaptive properties has nothing to scope and no device tabs to
-     * leave a device by. On the picked device it had every field locked as one the device
-     * does not adapt and every change refused — a brick on a Mobile canvas could not be
-     * edited at all, and a rich text editor, which draws no disabled state, swallowed the
-     * typing without a word. Every reader of the scope (the lock, the write handler, the media
-     * pick, the locked-fields hint, the keys of the editors) goes through this value, so
-     * the rule cannot be honored in one of them and missed in another.
-     */
-    const layoutDeviceScope = computed<TBricksDeviceKey>(() =>
-        isResponsiveComponent.value ? pickedDeviceScope.value : BASE_DEVICE_KEY
+    /** Adaptive properties of the selection: the ones a device can hold a value of */
+    const adaptiveProperties = computed<IPropertyDefinition[]>(
+        () =>
+            store.selectedComponentData?.properties.filter(
+                (property) => property.responsive === true && property.type !== 'readonly'
+            ) ?? []
     );
 
-    const responsiveOverridesForScope = computed<Record<string, unknown> | null>(() => {
-        const selected = store.selectedComponentData;
-        if (!selected || !isResponsiveComponent.value) {
-            return null;
-        }
+    /** Keys of the devices of the set besides the base one */
+    const otherDeviceKeys = computed<TBricksDeviceKey[]>(() =>
+        canvasStore.devices.map((device) => device.key).filter((key) => key !== BASE_DEVICE_KEY)
+    );
 
+    /**
+     * Whether the selection can be set per device at all: it adapts something, and the
+     * page set has a device besides the base one to differ on.
+     */
+    const canSetPerDevice = computed<boolean>(
+        () => adaptiveProperties.value.length > 0 && otherDeviceKeys.value.length > 0
+    );
+
+    /**
+     * Whether the selection is set per device: a device of the set holds a value of its
+     * own for an adaptive property.
+     *
+     * Nothing else counts. A schema keeps the overrides of a property the block does not
+     * adapt (the panel once wrote them for ANY property) and of one it no longer declares
+     * at all; no render reads either, and a block would open in the per-device mode over
+     * values nobody can see, offer to restore them and write them into the base on the
+     * way out.
+     */
+    const isPerDeviceEnabled = computed<boolean>(
+        () =>
+            canSetPerDevice.value &&
+            otherDeviceKeys.value.some(
+                (key) => Object.keys(pickAdaptiveOverrides(readDeviceOverrides(key))).length > 0
+            )
+    );
+
+    /**
+     * The scope the panel actually edits under: the picked device while the selection is
+     * set per device, the base device otherwise.
+     *
+     * Every reader of the scope (the write handler, the media pick, the keys of the
+     * editors) goes through this value, so the rule cannot be honored in one of them and
+     * missed in another. Outside the per-device mode the picked device is the canvas
+     * viewport and has no tab to leave it by: a scope taken from it scoped the edits to a
+     * device the person never chose.
+     */
+    const layoutDeviceScope = computed<TBricksDeviceKey>(() =>
+        isPerDeviceEnabled.value ? pickedDeviceScope.value : BASE_DEVICE_KEY
+    );
+
+    /**
+     * Whether the active device holds a value that differs from the base device. The
+     * panel offers to bring such a device back to the base values; a device equal to the
+     * base has nothing to bring back.
+     */
+    const isScopeDifferentFromBase = computed<boolean>(() => {
         const scope = layoutDeviceScope.value;
         if (scope === BASE_DEVICE_KEY) {
-            return null;
-        }
-
-        const props = selected.component.props as Record<string, unknown>;
-        const responsive = (props.responsive ?? {}) as Record<string, unknown>;
-        const overrides = (responsive[scope] ?? null) as Record<string, unknown> | null;
-        return overrides;
-    });
-
-    /**
-     * Whether the device has overrides the surface will actually honor.
-     *
-     * A stale override of a property nobody adapts does not count: the reset button
-     * lights up for it, the person presses it and nothing they can see changes.
-     */
-    const hasResponsiveOverridesForScope = computed<boolean>(() => {
-        const overrides = responsiveOverridesForScope.value;
-
-        if (!overrides) {
             return false;
         }
 
-        const properties = store.selectedComponentData?.properties ?? [];
+        const baseValues = readBaseValues();
 
-        return Object.keys(overrides).some((name) => {
-            const property = properties.find((item) => item.name === name);
-
-            return property === undefined || property.responsive === true;
-        });
-    });
-
-    /**
-     * Whether the active scope holds properties that cannot be edited on it.
-     *
-     * Asked by the panel to explain the disabled fields in one line instead of leaving
-     * a person guessing why a control refuses to move.
-     */
-    const hasLockedPropertiesForScope = computed<boolean>(() => {
-        if (layoutDeviceScope.value === BASE_DEVICE_KEY) {
-            return false;
-        }
-
-        const properties = store.selectedComponentData?.properties ?? [];
-
-        // A property with no editor in the panel does not count: `readonly` shows a
-        // value and takes no input, and `inline-content` is edited on the canvas by a
-        // double click. Neither can look locked, so neither is worth explaining
-        return properties.some(
-            (property) =>
-                property.type !== 'readonly' &&
-                property.type !== 'inline-content' &&
-                property.responsive !== true
+        return Object.entries(pickAdaptiveOverrides(readDeviceOverrides(scope))).some(
+            ([name, value]) => JSON.stringify(value) !== JSON.stringify(baseValues[name])
         );
     });
 
@@ -149,34 +120,14 @@ export function useSidebarResponsiveScope(): IUseSidebarResponsiveScopeReturn {
             return null;
         }
 
-        if (!isResponsiveComponent.value) {
-            return selected;
-        }
-
         const scope = layoutDeviceScope.value;
         if (scope === BASE_DEVICE_KEY) {
             return selected;
         }
 
-        const baseProps = selected.component.props as Record<string, unknown>;
-        const responsive = (baseProps.responsive ?? {}) as Record<string, unknown>;
-        const overrides = (responsive[scope] ?? {}) as Record<string, unknown>;
-
-        // Only what the block actually adapts is previewed. A schema saved while the
-        // panel still wrote an override for ANY property keeps those overrides, and
-        // showing one in the field would promise a per-device value the page never
-        // had — the editor would be the only place in the product where it exists
-        const adaptiveOverrides = Object.fromEntries(
-            Object.entries(overrides).filter(([name]) => {
-                const property = selected.properties.find((item) => item.name === name);
-
-                return property === undefined || property.responsive === true;
-            })
-        );
-
         const mergedProps = {
-            ...baseProps,
-            ...adaptiveOverrides,
+            ...(selected.component.props as Record<string, unknown>),
+            ...pickAdaptiveOverrides(readDeviceOverrides(scope)),
         };
 
         delete (mergedProps as Record<string, unknown>).responsive;
@@ -206,12 +157,6 @@ export function useSidebarResponsiveScope(): IUseSidebarResponsiveScopeReturn {
     /**
      * Syncs the picked device with the canvas viewport whenever the viewport switches.
      * In Figma mode the currently picked scope is kept.
-     *
-     * The pick follows the viewport for a component without adaptive properties too,
-     * although such a component edits the base device regardless. The selection alone
-     * does not settle whether a component adapts — a retried library load hands its
-     * properties in after it was selected — and a pick left on the device it was
-     * selected under would then scope the edits to a device nobody is looking at.
      */
     watch(
         () => canvasStore.viewport,
@@ -240,6 +185,85 @@ export function useSidebarResponsiveScope(): IUseSidebarResponsiveScopeReturn {
     );
 
     /**
+     * Reads the overrides one device holds, as they are stored.
+     *
+     * @param device - Device key of the set.
+     * @returns The overrides, or an empty object when the device has none.
+     */
+    function readDeviceOverrides(device: TBricksDeviceKey): Record<string, unknown> {
+        const props = (store.selectedComponentData?.component.props ?? {}) as Record<
+            string,
+            unknown
+        >;
+        const responsive = readOwnKey(props, 'responsive');
+
+        if (!responsive || typeof responsive !== 'object') {
+            return {};
+        }
+
+        const overrides = readOwnKey(responsive as Record<string, unknown>, device);
+
+        return overrides && typeof overrides === 'object'
+            ? (overrides as Record<string, unknown>)
+            : {};
+    }
+
+    /**
+     * Keeps the overrides of adaptive properties, the only ones a render honors.
+     *
+     * @param overrides - Overrides of one device.
+     * @returns The overrides worth showing, comparing and keeping.
+     */
+    function pickAdaptiveOverrides(
+        overrides: Record<string, unknown>
+    ): Record<string, TBrickPropValue> {
+        return Object.fromEntries(
+            Object.entries(overrides).filter(([name]) =>
+                adaptiveProperties.value.some((property) => property.name === name)
+            )
+        ) as Record<string, TBrickPropValue>;
+    }
+
+    /**
+     * Reads the stored base value of an adaptive property.
+     *
+     * The declared default does not stand in for a missing value. A render folds a missing
+     * value on its own terms — a Grid without `columns` draws one column against the
+     * default of four — so a copy of the default would change the page at the mere switch
+     * of the mode, and a device holding it would count as one that differs from the base.
+     *
+     * @param property - Adaptive property of the selection.
+     * @returns The value, or undefined when the block never stored one.
+     */
+    function readBaseValue(property: IPropertyDefinition): TBrickPropValue | undefined {
+        const props = (store.selectedComponentData?.component.props ?? {}) as Record<
+            string,
+            unknown
+        >;
+
+        return readOwnKey(props, property.name) as TBrickPropValue | undefined;
+    }
+
+    /**
+     * Reads the stored base values of every adaptive property.
+     *
+     * @returns Base values keyed by property name.
+     */
+    function readBaseValues(): Record<string, TBrickPropValue> {
+        const values: Record<string, TBrickPropValue> = {};
+
+        for (const property of adaptiveProperties.value) {
+            const value = readBaseValue(property);
+
+            if (value !== undefined) {
+                values[property.name] = value;
+            }
+        }
+
+        return values;
+    }
+
+    /**
      * Sets the active device tab the responsive overrides are edited under.
      *
      * @param scope - Device key, one of the keys of the page set.
@@ -249,31 +273,109 @@ export function useSidebarResponsiveScope(): IUseSidebarResponsiveScopeReturn {
     }
 
     /**
-     * Drops the overrides of the picked device; the base device has none to drop.
+     * Switches per-device editing of the selection on or off.
+     *
+     * On, every device of the set gets a copy of the current values and the tab of the
+     * canvas device opens — in Figma mode, of the sheet the block was picked on — and not
+     * the one picked the last time the mode was on. Off, the values of the active tab
+     * become the values of every device: whatever the person looks at is what stays.
+     *
+     * @param enabled - New state of the mode.
      */
-    function handleResetLayoutDeviceScopeOverrides(): void {
+    function handleTogglePerDevice(enabled: boolean): void {
         const selected = store.selectedComponentData;
-        if (!selected || !isResponsiveComponent.value) {
+        if (!selected || !canSetPerDevice.value || enabled === isPerDeviceEnabled.value) {
+            return;
+        }
+
+        if (enabled) {
+            const values = readBaseValues();
+
+            // Nothing to copy switches nothing on: the devices would get empty objects,
+            // the mode would stay off, and every click would still cost a history step
+            if (Object.keys(values).length === 0) {
+                return;
+            }
+
+            pickedDeviceScope.value = canvasStore.isFigmaMode
+                ? (canvasStore.activeViewport ?? BASE_DEVICE_KEY)
+                : canvasStore.viewport;
+
+            store.spreadComponentPropsToDevices(selected.id, otherDeviceKeys.value, values);
             return;
         }
 
         const scope = layoutDeviceScope.value;
-        if (scope === BASE_DEVICE_KEY) {
+        const values =
+            scope === BASE_DEVICE_KEY ? {} : pickAdaptiveOverrides(readDeviceOverrides(scope));
+
+        store.collapseComponentResponsiveProps(selected.id, values, otherDeviceKeys.value);
+    }
+
+    /**
+     * Gives every device without its own copy of a property the current base value, right
+     * before the base value changes.
+     *
+     * Switching the mode on copies the values, but a key can still be missing: a device
+     * added to the set later, a schema saved before the mode existed. A device without the
+     * key follows the base, so an edit on the base tab would move a device the person
+     * never touched.
+     *
+     * A value the base never stored has nothing to pin, and its first edit on the base tab
+     * reaches every device without a value of its own. Pinning the default instead would
+     * move those devices just the same: a render folds a missing value its own way, not
+     * into the default.
+     *
+     * @param property - Property about to be written into the base props.
+     */
+    function handlePinBaseValueToDevices(property: IPropertyDefinition): void {
+        const selected = store.selectedComponentData;
+        if (
+            !selected ||
+            !isPerDeviceEnabled.value ||
+            layoutDeviceScope.value !== BASE_DEVICE_KEY ||
+            property.responsive !== true
+        ) {
             return;
         }
 
-        store.resetComponentResponsivePropsForDevice(selected.id, scope);
+        const value = readBaseValue(property);
+        const devices = otherDeviceKeys.value.filter(
+            (key) => !hasOwnKey(readDeviceOverrides(key), property.name)
+        );
+
+        if (value === undefined || devices.length === 0) {
+            return;
+        }
+
+        store.fillComponentDeviceProp(selected.id, devices, property.name, value);
+    }
+
+    /**
+     * Brings the active device back to the values of the base device. It stays set per
+     * device: the copy is fresh, not a link to the base. A base with no stored values
+     * leaves the device with none of its own.
+     */
+    function handleResetLayoutDeviceScopeOverrides(): void {
+        const selected = store.selectedComponentData;
+        const scope = layoutDeviceScope.value;
+
+        if (!selected || scope === BASE_DEVICE_KEY) {
+            return;
+        }
+
+        store.spreadComponentPropsToDevices(selected.id, [scope], readBaseValues());
     }
 
     return {
-        isResponsiveLayout,
-        hasResponsiveBrickValues,
-        isResponsiveComponent,
+        canSetPerDevice,
+        isPerDeviceEnabled,
         layoutDeviceScope,
-        hasResponsiveOverridesForScope,
-        hasLockedPropertiesForScope,
+        isScopeDifferentFromBase,
         selectedComponentDataForVariants,
         handleSetLayoutDeviceScope,
+        handleTogglePerDevice,
+        handlePinBaseValueToDevices,
         handleResetLayoutDeviceScopeOverrides,
     };
 }

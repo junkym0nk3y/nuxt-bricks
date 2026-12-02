@@ -1,10 +1,6 @@
 // #region Imports
 // Types
-import type {
-    ISelectedComponentData,
-    IUsePropertyVariantsOptions,
-    IUsePropertyVariantsReturn,
-} from '../types/composables';
+import type { ISelectedComponentData, IUsePropertyVariantsReturn } from '../types/composables';
 import type { IPropertyDefinition } from '../../../../common/types/brick';
 
 // Vue
@@ -36,12 +32,10 @@ import {
  * (utils/variantBuilders.ts).
  *
  * @param selectedComponentData - Computed data of the selected component.
- * @param options - Extra behavior: which properties are shown but not editable.
  * @returns The property variants.
  */
 export function usePropertyVariants(
-    selectedComponentData: ComputedRef<ISelectedComponentData | null>,
-    options: IUsePropertyVariantsOptions = {}
+    selectedComponentData: ComputedRef<ISelectedComponentData | null>
 ): IUsePropertyVariantsReturn {
     const { t, te } = useI18n();
 
@@ -84,19 +78,6 @@ export function usePropertyVariants(
                 console.error('[usePropertyVariants] Error processing property:', property, error);
             }
         });
-
-        // The lock is applied after the builders rather than inside each of them: every
-        // builder writes `disabled: false` of its own, and there are ten of them plus
-        // the composite editors — one place to state the rule is one place to change it
-        if (options.isPropertyLocked) {
-            for (const list of Object.values(variants)) {
-                for (const variant of list) {
-                    if (variant.property && options.isPropertyLocked(variant.property)) {
-                        variant.disabled = true;
-                    }
-                }
-            }
-        }
 
         return variants;
     });

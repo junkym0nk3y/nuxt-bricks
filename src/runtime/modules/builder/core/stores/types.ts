@@ -141,10 +141,24 @@ export interface IComponentsPropertyActions {
         propName: string,
         value: TBrickPropValue
     ): void;
-    resetComponentResponsivePropsForDevice(
+    spreadComponentPropsToDevices(
         this: IComponentsStore,
         id: string,
-        device: TBricksDeviceKey
+        devices: TBricksDeviceKey[],
+        values: Record<string, TBrickPropValue>
+    ): void;
+    fillComponentDeviceProp(
+        this: IComponentsStore,
+        id: string,
+        devices: TBricksDeviceKey[],
+        propName: string,
+        value: TBrickPropValue
+    ): void;
+    collapseComponentResponsiveProps(
+        this: IComponentsStore,
+        id: string,
+        values: Record<string, TBrickPropValue>,
+        devices: TBricksDeviceKey[]
     ): void;
 }
 

@@ -60,6 +60,20 @@ describe('makeResponsiveVars', () => {
         });
     });
 
+    it('копия базового значения переменной не получает: её доберёт fallback в CSS', () => {
+        // Режим «по устройствам» копирует каждому устройству все адаптивные значения;
+        // переменная на каждую копию была бы мёртвым весом в разметке каждого блока
+        const props = {
+            paddingTop: 4,
+            responsive: { mobile: { paddingTop: 4 }, tablet: { paddingTop: 3 } },
+        };
+
+        expect(makeResponsiveVars('--bricks-section-pt', 4, props, 'paddingTop', toRem)).toEqual({
+            '--bricks-section-pt-base': '4rem',
+            '--bricks-section-pt-tablet': '3rem',
+        });
+    });
+
     it('произвольный ключ устройства попадает в имя переменной как есть', () => {
         const props = { paddingTop: 4, responsive: { laptop: { paddingTop: 3 } } };
 
@@ -102,6 +116,17 @@ describe('makeResponsiveVarGroup', () => {
         expect(makeResponsiveVarGroup('--bricks-grid', props, ['columns'], compute)).toEqual({
             '--bricks-grid-columns-base': '4',
             '--bricks-grid-span-base': '2',
+        });
+    });
+
+    it('из группы устройства уходят только члены, равные базовым', () => {
+        // columns 3 даёт тот же span, что и базовые 4: span берётся из базовой переменной
+        const props = { columns: 4, responsive: { mobile: { columns: 3 } } };
+
+        expect(makeResponsiveVarGroup('--bricks-grid', props, ['columns'], compute)).toEqual({
+            '--bricks-grid-columns-base': '4',
+            '--bricks-grid-span-base': '2',
+            '--bricks-grid-columns-mobile': '3',
         });
     });
 

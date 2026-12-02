@@ -8,9 +8,8 @@ import type { IComponentVariant } from '../components/property-editors/types';
  * (specs/facets), switch (the true/false values) and the base shape (label/value plus
  * the optional min/max/step/unit taken from the property).
  *
- * Every shape carries `disabled`. Without it a property locked on a device tab looked
- * editable in the select and the switch while the change handler dropped the pick, so
- * the choice simply vanished.
+ * Every shape carries `disabled`. Without it a disabled property looked editable in the
+ * select and the switch while the pick went nowhere, so the choice simply vanished.
  *
  * @param data - Data of the property variant.
  * @returns Normalized props object.

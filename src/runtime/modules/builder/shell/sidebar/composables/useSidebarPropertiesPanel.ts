@@ -53,23 +53,18 @@ export function useSidebarPropertiesPanel(
     const { t, te } = useI18n();
 
     const {
-        isResponsiveLayout,
-        isResponsiveComponent,
+        canSetPerDevice,
+        isPerDeviceEnabled,
         layoutDeviceScope,
-        hasResponsiveOverridesForScope,
-        hasLockedPropertiesForScope,
+        isScopeDifferentFromBase,
         selectedComponentDataForVariants,
         handleSetLayoutDeviceScope,
+        handleTogglePerDevice,
+        handlePinBaseValueToDevices,
         handleResetLayoutDeviceScopeOverrides,
     } = useSidebarResponsiveScope();
 
-    const { componentVariants } = usePropertyVariants(selectedComponentDataForVariants, {
-        // A property no render adapts is shown on a device tab and refuses to move:
-        // the write handler turns such a change away regardless, and a disabled field
-        // is how the panel says so before the person tries
-        isPropertyLocked: (property) =>
-            layoutDeviceScope.value !== BASE_DEVICE_KEY && property.responsive !== true,
-    });
+    const { componentVariants } = usePropertyVariants(selectedComponentDataForVariants);
 
     const { handleOpenMediaGallery, handleMediaSelect } = useSidebarMediaSelection({
         onOpenMediaGallery: options.onOpenMediaGallery,
@@ -82,8 +77,6 @@ export function useSidebarPropertiesPanel(
                 >,
                 property.name
             ),
-        isPropertyWritable: (property) =>
-            layoutDeviceScope.value === BASE_DEVICE_KEY || property.responsive === true,
     });
 
     // #endregion
@@ -223,18 +216,12 @@ export function useSidebarPropertiesPanel(
 
         const scope = layoutDeviceScope.value;
 
-        if (scope !== BASE_DEVICE_KEY) {
-            // A property nobody adapts is not written on a device tab at all — neither
-            // into the overrides nor quietly into the base. The override would be a
-            // value the published page has no way of honoring (a media query cannot
-            // swap the content of a block or the address of a file), and the silent
-            // write into the base would change every sheet at once while the person is
-            // looking at one. The editor of such a property is disabled at this scope,
-            // and this is the same rule stated where it cannot be bypassed
-            if (property.responsive !== true) {
-                return;
-            }
-
+        // A property nobody adapts is written into the base even on a device tab: it is
+        // common to every device. An override of it would be a value the published page
+        // has no way of honoring (a media query cannot swap the content of a block or
+        // the address of a file), and a refused write is worse still — the person typed
+        // the text and saw it vanish
+        if (scope !== BASE_DEVICE_KEY && property.responsive === true) {
             store.updateComponentResponsiveProp(
                 selected.id,
                 scope,
@@ -244,6 +231,7 @@ export function useSidebarPropertiesPanel(
             return;
         }
 
+        handlePinBaseValueToDevices(property);
         store.updateComponentProp(selected.id, property.name, finalValue as TBrickPropValue);
     }
 
@@ -328,11 +316,10 @@ export function useSidebarPropertiesPanel(
         fullWidthValue,
         isHiddenValue,
         deviceVisibilityValue,
-        isResponsiveLayout,
-        isResponsiveComponent,
+        canSetPerDevice,
+        isPerDeviceEnabled,
         layoutDeviceScope,
-        hasResponsiveOverridesForScope,
-        hasLockedPropertiesForScope,
+        isScopeDifferentFromBase,
         htmlIdValue,
         handleChangeValues,
         handleToggleFullWidth,
@@ -342,6 +329,7 @@ export function useSidebarPropertiesPanel(
         handleOpenMediaGallery,
         handleMediaSelect,
         handleSetLayoutDeviceScope,
+        handleTogglePerDevice,
         handleResetLayoutDeviceScopeOverrides,
         handleDeleteSelectedComponent,
     };

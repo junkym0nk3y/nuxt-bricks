@@ -222,10 +222,14 @@ describe('published layout props go through the same coercion as the canvas', ()
     it('a device override is coerced too, not only the base value', () => {
         const props = { columns: 4, responsive: { mobile: { columns: Number.POSITIVE_INFINITY } } };
 
+        const style = renderPublishedStyle(blockGridDefinition, props);
+
         expect(resolveBlockProps('Grid', props, 'mobile').columns).toBe(4);
-        expect(
-            renderPublishedStyle(blockGridDefinition, props)['--bricks-grid-columns-mobile']
-        ).toBe('4');
+        // A device equal to the base emits no variable of its own and falls back to the
+        // base one: an uncoerced override would emit `Infinity` here instead
+        expect(style['--bricks-grid-columns-mobile'] ?? style['--bricks-grid-columns-base']).toBe(
+            '4'
+        );
     });
 
     it('an upper bound is honored on a published page: divider width stops at its max', () => {
@@ -305,8 +309,11 @@ describe('every layout block folds its props the same way on both surfaces', () 
         expect(style['--bricks-section-pt-base']).toBe('4rem');
         expect(style['--bricks-section-pb-base']).toBe('4rem');
         expect(style['--bricks-section-px-base']).toBe('0rem');
-        // The overrides are folded too, not only the base level
-        expect(style['--bricks-section-pt-mobile']).toBe('4rem');
+        // The overrides are folded too, not only the base level; a device equal to the
+        // base falls back to the base variable
+        expect(style['--bricks-section-pt-mobile'] ?? style['--bricks-section-pt-base']).toBe(
+            '4rem'
+        );
     });
 
     it('Slider: the props of the block and its variable table fold together', () => {

@@ -40,18 +40,6 @@ export interface IUsePropertyVariantsReturn {
     componentVariants: ComputedRef<TComponentVariantsMap>;
 }
 
-/**
- * Options of the `usePropertyVariants` composable.
- */
-export interface IUsePropertyVariantsOptions {
-    /**
-     * Whether the editor of a property has to be shown but not editable. The panel
-     * answers it by the device scope: a property no render adapts is not editable on a
-     * device tab, and a disabled field says so better than a control that accepts a
-     * change and drops it.
-     */
-    isPropertyLocked?: (property: IPropertyDefinition) => boolean;
-}
 // #endregion
 
 // #region useSpacingEditor
@@ -111,12 +99,6 @@ export interface IUseSidebarMediaSelectionOptions {
      * the device had of its own.
      */
     readScopedValue: (property: IPropertyDefinition) => unknown;
-    /**
-     * Whether a property accepts a change at the scope the panel is showing. Asked
-     * before the gallery even opens: the pick of a gallery image writes the base props
-     * directly, so the guard of the change handler would never see it.
-     */
-    isPropertyWritable: (property: IPropertyDefinition) => boolean;
 }
 
 /**
@@ -138,27 +120,27 @@ export interface IUseSidebarMediaSelectionReturn {
  * Return value of the `useSidebarResponsiveScope` composable.
  */
 export interface IUseSidebarResponsiveScopeReturn {
-    /** The selected component is a layout block responsive as a whole */
-    isResponsiveLayout: ComputedRef<boolean>;
-    /** The selected component carries brick properties marked `responsive` */
-    hasResponsiveBrickValues: ComputedRef<boolean>;
-    isResponsiveComponent: ComputedRef<boolean>;
+    /** The selection adapts something, and the page set has a device to differ on */
+    canSetPerDevice: ComputedRef<boolean>;
+    /** The selection is set per device: a device of the set holds values of its own */
+    isPerDeviceEnabled: ComputedRef<boolean>;
     /**
-     * Device the panel edits under: the picked one for a component with adaptive
-     * properties, the base device for any other. Read-only — the pick goes through
+     * Device the panel edits under: the picked one while the selection is set per
+     * device, the base device otherwise. Read-only — the pick goes through
      * `handleSetLayoutDeviceScope`
      */
     layoutDeviceScope: ComputedRef<TBricksDeviceKey>;
-    hasResponsiveOverridesForScope: ComputedRef<boolean>;
-    /**
-     * Whether the active device scope holds properties that cannot be edited on it.
-     * The panel shows one line of explanation instead of leaving the disabled fields
-     * unexplained.
-     */
-    hasLockedPropertiesForScope: ComputedRef<boolean>;
+    /** The active device holds a value that differs from the base device */
+    isScopeDifferentFromBase: ComputedRef<boolean>;
     /** The selection with the overrides of the scope merged into its props */
     selectedComponentDataForVariants: ComputedRef<ISelectedComponentData | null>;
     handleSetLayoutDeviceScope: (scope: TBricksDeviceKey) => void;
+    handleTogglePerDevice: (enabled: boolean) => void;
+    /**
+     * Copies the current base value of an adaptive property into the devices that lack
+     * one, right before the base value changes
+     */
+    handlePinBaseValueToDevices: (property: IPropertyDefinition) => void;
     handleResetLayoutDeviceScopeOverrides: () => void;
 }
 // #endregion
@@ -193,13 +175,11 @@ export interface IUseSidebarPropertiesPanelReturn {
     fullWidthValue: ComputedRef<boolean>;
     isHiddenValue: ComputedRef<boolean>;
     deviceVisibilityValue: ComputedRef<IDeviceVisibilityConfig>;
-    isResponsiveLayout: ComputedRef<boolean>;
-    isResponsiveComponent: ComputedRef<boolean>;
-    /** Device the panel edits under; the base device for a component that does not adapt */
+    canSetPerDevice: ComputedRef<boolean>;
+    isPerDeviceEnabled: ComputedRef<boolean>;
+    /** Device the panel edits under; the base device outside the per-device mode */
     layoutDeviceScope: ComputedRef<TBricksDeviceKey>;
-    hasResponsiveOverridesForScope: ComputedRef<boolean>;
-    /** Whether the active device scope holds properties that cannot be edited on it */
-    hasLockedPropertiesForScope: ComputedRef<boolean>;
+    isScopeDifferentFromBase: ComputedRef<boolean>;
     htmlIdValue: ComputedRef<string>;
     handleChangeValues: (property: IPropertyDefinition, value: TBrickPropValue) => void;
     handleToggleFullWidth: (value: boolean) => void;
@@ -212,6 +192,7 @@ export interface IUseSidebarPropertiesPanelReturn {
     ) => void;
     handleMediaSelect: (item: IMediaItem) => void;
     handleSetLayoutDeviceScope: (scope: TBricksDeviceKey) => void;
+    handleTogglePerDevice: (enabled: boolean) => void;
     handleResetLayoutDeviceScopeOverrides: () => void;
     handleDeleteSelectedComponent: () => void;
 }

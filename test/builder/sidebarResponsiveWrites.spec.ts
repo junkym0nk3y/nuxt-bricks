@@ -1,12 +1,13 @@
 /**
- * What the properties panel is allowed to write while a device tab is open.
+ * Where the properties panel writes a value while a device tab is open.
  *
  * The panel used to scope a write to the device for ANY property of a block declaring
  * `responsiveMode: 'all'`, while a render adapts only the properties it built a
  * mechanic for. The two disagreed silently and in two different ways: the canvas showed
  * an override the page ignored, or the value moved in the panel and changed nothing
  * anywhere. The rule now has one owner — the `responsive` flag of the property — and
- * these cases hold every surface to it.
+ * these cases hold every surface to it: an adaptive value goes to the device, any other
+ * one to the base props, common to every device.
  */
 
 // #region Imports
@@ -62,11 +63,10 @@ vi.mock(
 
         return {
             useSidebarResponsiveScope: () => ({
-                isResponsiveLayout: computed(() => true),
-                isResponsiveComponent: computed(() => true),
+                canSetPerDevice: computed(() => true),
+                isPerDeviceEnabled: computed(() => true),
                 layoutDeviceScope: scope,
-                hasResponsiveOverridesForScope: computed(() => false),
-                hasLockedPropertiesForScope: computed(() => scope.value !== 'desktop'),
+                isScopeDifferentFromBase: computed(() => false),
                 // The real composable merges the overrides of the active device into the
                 // props it hands to the editors, and the gallery cases below depend on
                 // exactly that: the array shown is the array rewritten
@@ -92,6 +92,8 @@ vi.mock(
                     };
                 }),
                 handleSetLayoutDeviceScope: vi.fn(),
+                handleTogglePerDevice: vi.fn(),
+                handlePinBaseValueToDevices: vi.fn(),
                 handleResetLayoutDeviceScopeOverrides: vi.fn(),
             }),
         };
@@ -198,16 +200,20 @@ describe('the properties panel on a device tab', () => {
         );
     });
 
-    it('a property nobody adapts is not written at all', () => {
-        // Neither into the overrides — the page would ignore it — nor quietly into the
-        // base: that would change every sheet at once while the person looks at one
+    it('a property nobody adapts is written into the base, common to every device', () => {
+        // Not into the overrides: the page has no way of honoring them. Refusing the
+        // write was worse still — the person typed the text and saw it vanish
         const panel = mountPanel([FIXED_PROPERTY]);
         scopeState.scope.value = 'mobile';
 
         panel.handleChangeValues(FIXED_PROPERTY, '<p>mobile text</p>');
 
         expect(storeMock.updateComponentResponsiveProp).not.toHaveBeenCalled();
-        expect(storeMock.updateComponentProp).not.toHaveBeenCalled();
+        expect(storeMock.updateComponentProp).toHaveBeenCalledWith(
+            'block-1',
+            'content',
+            '<p>mobile text</p>'
+        );
     });
 
     it('the same property is written normally on the base device', () => {
@@ -220,23 +226,6 @@ describe('the properties panel on a device tab', () => {
             'content',
             '<p>text</p>'
         );
-    });
-
-    it('the editor of a property nobody adapts is disabled on a device tab', () => {
-        // The guard above refuses the write; a disabled field is how the panel says so
-        // before the person tries to move a control that will not move
-        const panel = mountPanel([ADAPTIVE_PROPERTY, FIXED_PROPERTY]);
-        scopeState.scope.value = 'mobile';
-
-        const numberVariant = panel.componentVariants.value.input.find(
-            (variant) => variant.property.name === 'paddingX'
-        );
-        const textVariant = panel.componentVariants.value.textarea.find(
-            (variant) => variant.property.name === 'content'
-        );
-
-        expect(numberVariant?.disabled).toBe(false);
-        expect(textVariant?.disabled).toBe(true);
     });
 });
 
@@ -380,20 +369,40 @@ describe('the edges of a media pick', () => {
         expect(storeMock.updateComponentProp).not.toHaveBeenCalled();
     });
 
-    it('the gallery does not even open for a property locked at this scope', () => {
-        // The pick of a gallery item writes the props directly, so a gallery opened for
-        // a locked property would end in a change nothing turns away
-        const panel = mountPanel([
-            { name: 'photos', type: 'image-gallery', label: 'photos', default: [] },
-        ]);
+    it('a gallery of a common property opens on a device tab and lands in the base', () => {
+        const photos: IPropertyDefinition = {
+            name: 'photos',
+            type: 'image-gallery',
+            label: 'photos',
+            default: [],
+        };
+        const panel = mountPanel([photos]);
         scopeState.scope.value = 'mobile';
 
-        panel.handleOpenMediaGallery(
-            { name: 'photos', type: 'image-gallery', label: 'photos', default: [] },
-            { action: 'append' }
-        );
+        panel.handleOpenMediaGallery(photos, { action: 'append' });
+        panel.handleMediaSelect({
+            id: 6,
+            url: '/media/photo.webp',
+            filename: 'photo.webp',
+            alt: '',
+            size: 10,
+            uploadedAt: '',
+            mimeType: 'image/webp',
+            category: null,
+            svgContent: null,
+            width: 100,
+            height: 100,
+            previewUrl: null,
+            mockUrl: null,
+        });
 
-        expect(openGalleryMock).not.toHaveBeenCalled();
+        expect(openGalleryMock).toHaveBeenCalled();
+        expect(storeMock.updateComponentProp).toHaveBeenCalledWith(
+            'block-1',
+            'photos',
+            expect.arrayContaining([expect.objectContaining({ url: '/media/photo.webp' })])
+        );
+        expect(storeMock.updateComponentResponsiveProp).not.toHaveBeenCalled();
     });
 });
 
@@ -437,5 +446,42 @@ describe('a gallery of an adaptive property keeps the items of its device', () =
         }>;
 
         expect(written.map((item) => item.url)).toEqual(['/mobile.webp', '/media/added.webp']);
+    });
+
+    it('a replace in a gallery never stored keeps the default items the editor shows', () => {
+        // Started from an empty array, the replace found nothing at its index and wrote an
+        // empty gallery over the two pictures the person saw
+        const showcase: IPropertyDefinition = {
+            name: 'showcase',
+            type: 'image-gallery',
+            label: 'showcase',
+            default: [
+                { id: 'first', url: '/first.webp' },
+                { id: 'second', url: '/second.webp' },
+            ],
+        };
+        const panel = mountPanel([showcase]);
+
+        panel.handleOpenMediaGallery(showcase, { action: 'replace', itemIndex: 0 });
+        panel.handleMediaSelect({
+            id: 7,
+            url: '/media/new.webp',
+            filename: 'new.webp',
+            alt: '',
+            size: 10,
+            uploadedAt: '',
+            mimeType: 'image/webp',
+            category: null,
+            svgContent: null,
+            width: 100,
+            height: 100,
+            previewUrl: null,
+            mockUrl: null,
+        });
+
+        const written = storeMock.updateComponentProp.mock.calls[0][2] as Array<{ url: string }>;
+
+        expect(written.map((item) => item.url)).toEqual(['/media/new.webp', '/second.webp']);
+        expect((showcase.default as Array<{ url: string }>)[0].url).toBe('/first.webp');
     });
 });

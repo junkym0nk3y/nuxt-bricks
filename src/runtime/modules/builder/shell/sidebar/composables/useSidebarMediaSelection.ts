@@ -79,13 +79,6 @@ export function useSidebarMediaSelection(
         property: IPropertyDefinition,
         inlinePayload?: TInlineGalleryPayload
     ): void {
-        // A property that cannot be written at the current scope does not open the
-        // gallery at all: the editors of such a property are disabled, and an opened
-        // gallery would end in a pick that goes nowhere
-        if (!options.isPropertyWritable(property)) {
-            return;
-        }
-
         if (property.type === 'image-gallery' && inlinePayload) {
             currentMediaContext.value = {
                 kind: 'image-gallery',
@@ -112,14 +105,6 @@ export function useSidebarMediaSelection(
         const selected = store.selectedComponentData;
 
         if (!context || !selected) {
-            return;
-        }
-
-        // Asked again on the way back: the scope of the panel can change while the
-        // gallery is open, and the write of a gallery item goes straight into the base
-        // props — past the guard that turns an ordinary change away
-        if (!options.isPropertyWritable(context.property)) {
-            currentMediaContext.value = null;
             return;
         }
 
@@ -195,9 +180,18 @@ export function useSidebarMediaSelection(
         const property = context.property;
         // The value as the panel shows it: for an adaptive property that is the base
         // array with the overrides of the active device merged in. Reading the base one
-        // instead would rebuild the gallery of the device out of somebody else's items
+        // instead would rebuild the gallery of the device out of somebody else's items.
+        // A gallery never stored shows its non-empty default, the same as the editor
+        // does: started from an empty array, the replace of a shown picture would find
+        // nothing at its index and write an empty gallery
         const currentValue = options.readScopedValue(property);
-        const currentItems = Array.isArray(currentValue) ? (currentValue as IGalleryItem[]) : [];
+        const fallbackItems =
+            Array.isArray(property.default) && property.default.length > 0
+                ? (property.default as IGalleryItem[])
+                : [];
+        const currentItems = Array.isArray(currentValue)
+            ? (currentValue as IGalleryItem[])
+            : fallbackItems;
 
         const items = currentItems.map((galleryItem) => ({ ...galleryItem }));
 

@@ -15,7 +15,9 @@ import { useCanvasStore } from '../../../core/stores/canvas';
 
 // Components
 import BricksButton from '../../../../ui/base/button/BricksButton.vue';
+import BricksCheckbox from '../../../../ui/base/checkbox/BricksCheckbox.vue';
 import BricksCloseButton from '../../../../ui/base/modal/BricksCloseButton.vue';
+import BricksIconButton from '../../../../ui/base/icon-button/BricksIconButton.vue';
 import BricksTabBar from '../../../../ui/base/tabs/BricksTabBar.vue';
 import BuilderShellSidebarPropertyEditors from './BuilderShellSidebarPropertyEditors.vue';
 import BricksTooltip from '../../../../ui/base/tooltip/BricksTooltip.vue';
@@ -74,11 +76,10 @@ const {
     fullWidthValue,
     isHiddenValue,
     deviceVisibilityValue,
-    isResponsiveLayout,
-    isResponsiveComponent,
+    canSetPerDevice,
+    isPerDeviceEnabled,
     layoutDeviceScope,
-    hasResponsiveOverridesForScope,
-    hasLockedPropertiesForScope,
+    isScopeDifferentFromBase,
     htmlIdValue,
     handleChangeValues,
     handleToggleFullWidth,
@@ -88,6 +89,7 @@ const {
     handleOpenMediaGallery,
     handleMediaSelect,
     handleSetLayoutDeviceScope,
+    handleTogglePerDevice,
     handleResetLayoutDeviceScopeOverrides,
     handleDeleteSelectedComponent,
     selectedComponentId,
@@ -152,21 +154,44 @@ defineExpose({
             <BricksCloseButton @click="handleClose" />
         </div>
 
-        <div v-if="isResponsiveComponent" :class="$style.deviceScope">
+        <div v-if="canSetPerDevice" :class="$style.deviceScope">
             <div :class="$style.deviceScopeHeader">
-                <span :class="$style.deviceScopeTitle">{{ t('bricks.properties.device') }}</span>
+                <div :class="$style.perDevice">
+                    <BricksCheckbox
+                        :value="isPerDeviceEnabled"
+                        :label="t('bricks.properties.perDevice')"
+                        @update:value="handleTogglePerDevice"
+                    />
 
-                <BricksButton
-                    v-if="layoutDeviceScope !== BASE_DEVICE_KEY && hasResponsiveOverridesForScope"
-                    size="sm"
+                    <BricksTooltip>
+                        <template #activator>
+                            <span
+                                :class="$style.infoIcon"
+                                tabindex="0"
+                                :aria-label="t('bricks.properties.perDeviceHint')"
+                            >
+                                <BricksIcon icon="ta:outline-info-circle" />
+                            </span>
+                        </template>
+
+                        <template #default>
+                            <BricksTooltipHint :text="t('bricks.properties.perDeviceHint')" />
+                        </template>
+                    </BricksTooltip>
+                </div>
+
+                <BricksIconButton
+                    v-if="isScopeDifferentFromBase"
+                    icon="ta:outline-restore"
+                    :label="t('bricks.properties.resetDevice')"
                     variant="ghost"
+                    size="md"
                     @click="handleResetLayoutDeviceScopeOverrides"
-                >
-                    {{ t('bricks.properties.reset') }}
-                </BricksButton>
+                />
             </div>
 
             <BricksTabBar
+                v-if="isPerDeviceEnabled"
                 :model-value="layoutDeviceScope"
                 :items="deviceScopeItems"
                 variant="outline"
@@ -175,10 +200,6 @@ defineExpose({
                 :group-label="t('bricks.properties.device')"
                 @update:model-value="handleSelectDeviceScope"
             />
-
-            <p v-if="hasLockedPropertiesForScope" :class="$style.deviceScopeHint">
-                {{ t('bricks.properties.deviceScopeLockedHint') }}
-            </p>
         </div>
 
         <div :class="[$style.content, 'bricks-scrollbox']">
@@ -277,20 +298,29 @@ defineExpose({
     display: flex;
     align-items: center;
     justify-content: space-between;
+    min-height: 2.8rem;
     gap: 0.8rem;
 }
 
-.deviceScopeHint {
-    margin: 0.8rem 0 0;
-    font-size: 1.2rem;
-    line-height: 1.4;
-    color: var(--bricks-text-muted);
+.perDevice {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.4rem;
 }
 
-.deviceScopeTitle {
-    font-size: 1.2rem;
-    font-weight: 600;
-    color: var(--bricks-base-700);
+.infoIcon {
+    display: flex;
+    align-items: center;
+    font-size: 1.6rem;
+    color: var(--bricks-base-400);
+    transition: color var(--bricks-default-transition);
+    cursor: help;
+
+    &:hover,
+    &:focus-visible {
+        color: var(--bricks-base-700);
+    }
 }
 
 .actions {

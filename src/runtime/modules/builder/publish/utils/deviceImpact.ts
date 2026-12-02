@@ -3,7 +3,7 @@
 import type { IBricksComponent, IBricksSchema } from '../../../common/types/brick';
 
 // Utils
-import { hasOwnKey } from '../../../common/utils/safeRecord';
+import { hasOwnKey, readOwnKey } from '../../../common/utils/safeRecord';
 import {
     findRemovedDeviceKeys,
     stripDeviceKeysFromSchema,
@@ -17,6 +17,11 @@ import {
  * promises to remove "the property overrides ... there are N of them right now",
  * and the number of blocks would name a different quantity to a person. The
  * visibility flag is a device override too: it disappears along with the key.
+ *
+ * An override equal to the base value is not counted. The per-device mode of the
+ * properties panel gives every device a copy of every adaptive value, and removing such
+ * a copy loses nothing: one Grid set per device made the removal of a device threaten
+ * eight overrides none of which differed from the base.
  *
  * @param components - Components of the page schema.
  * @param deviceKey - Key of the device being removed.
@@ -33,9 +38,13 @@ export function countDeviceOverrides(
                 ? (responsive as Record<string, unknown>)[deviceKey]
                 : undefined;
 
+        const baseProps = (component.props ?? {}) as Record<string, unknown>;
         const propsCount =
             overrides && typeof overrides === 'object'
-                ? Object.keys(overrides as Record<string, unknown>).length
+                ? Object.entries(overrides as Record<string, unknown>).filter(
+                      ([name, value]) =>
+                          JSON.stringify(value) !== JSON.stringify(readOwnKey(baseProps, name))
+                  ).length
                 : 0;
 
         const visibilityCount =

@@ -192,7 +192,7 @@
         "properties": {
             "title": "Properties",
             "device": "Device",
-            "reset": "Reset",
+            "resetDevice": "Restore the values of the base device",
             "display": "Display",
             "showComponent": "Show component",
             "showOn": "Show on:",
@@ -271,7 +271,8 @@
                 "previewAlt": "Preview",
                 "fileLabel": "File"
             },
-            "deviceScopeLockedHint": "A device tab edits the adaptive properties alone. The rest are the same on every device — switch to the base one to change them."
+            "perDevice": "Set per device",
+            "perDeviceHint": "Turn on to give the block separate values for every device. Every device starts with the current values, then each one is edited on its own tab. Turning it off keeps the values of the open tab for every device. Text, links and some other fields are common to every device: editing them changes every tab at once."
         },
         "publish": {
             "settingsTitle": "Page settings",

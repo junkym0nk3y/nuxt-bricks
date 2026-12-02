@@ -78,4 +78,10 @@ describe('создание страницы: правка набора устр�
         expect(countDeviceOverrides(schema.components, 'laptop')).toBe(3);
         expect(countDeviceOverrides([], 'laptop')).toBe(0);
     });
+
+    it('копия базового значения в счётчик не попадает: её удаление ничего не меняет', () => {
+        const schema = buildSchema({ laptop: { columns: 4, gap: 8 } });
+
+        expect(countDeviceOverrides(schema.components, 'laptop')).toBe(1);
+    });
 });

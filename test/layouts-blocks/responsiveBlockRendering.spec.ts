@@ -430,6 +430,9 @@ describe('the edges the two paths of a value have to agree on', () => {
         });
 
         expect(style['--bricks-slider-gap-base']).toBe('0px');
-        expect(style['--bricks-slider-gap-mobile']).toBe('0px');
+        // A device equal to the base falls back to the base variable
+        expect(style['--bricks-slider-gap-mobile'] ?? style['--bricks-slider-gap-base']).toBe(
+            '0px'
+        );
     });
 });
