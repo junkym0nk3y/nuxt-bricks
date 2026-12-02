@@ -25,6 +25,20 @@
  * before the group that opens a row: a border after the group hung at the end of every
  * row the wrap broke. The image button joins the last group (the inserts) instead of a
  * group of its own; a separator less keeps the third row inside the panel.
+ *
+ * With `stretchRows` the rows without the font group stretch to the full width: their
+ * buttons and fields widen by the same share. Square at their size, the buttons left the
+ * second and third rows of the panel about 5rem short of the first, and the font select is
+ * not what makes that gap: narrowing it moved the same gap into the first row, because the
+ * box around the toolbar spans the panel. A group grows by its number of items, so every
+ * control gets the same share; the font group grows by `--toolbar-expandable-weight` and
+ * takes the free space of its own row almost alone.
+ *
+ * Only the properties panel stretches. Its width is fixed and its rows are close to full,
+ * so the buttons widen by a few pixels. The modal follows the window: in a window narrower
+ * than about 87rem the inserts wrap into a row of their own, and stretched, two buttons
+ * would turn into bars half the toolbar wide. The compact toolbar over the canvas shrinks to
+ * its content.
  */
 
 // #region Imports
@@ -49,11 +63,13 @@ const props = withDefaults(
         useTooltips?: boolean;
         compact?: boolean;
         showImageInsert?: boolean;
+        stretchRows?: boolean;
     }>(),
     {
         useTooltips: false,
         compact: false,
         showImageInsert: false,
+        stretchRows: false,
     }
 );
 // #endregion
@@ -101,11 +117,37 @@ function getTooltipText(title: string): string {
     const key = TOOLBAR_TOOLTIP_KEYS[title];
     return key ? t(key) : title;
 }
+
+/**
+ * Tells whether the group receives the image button: the last one, when the button is on.
+ *
+ * @param index - Position of the group in the toolbar.
+ * @returns `true` for the group that renders the image button.
+ */
+function hasImageInsert(index: number): boolean {
+    return props.showImageInsert && index === props.groups.length - 1;
+}
+
+/**
+ * Returns how many controls a group holds, the share of free space it takes in its row.
+ *
+ * @param group - Toolbar group.
+ * @param index - Position of the group in the toolbar.
+ * @returns Number of items, counting the image button the last group receives.
+ */
+function getGroupWeight(group: IToolbarGroup, index: number): number {
+    return group.items.length + (hasImageInsert(index) ? 1 : 0);
+}
 // #endregion
 </script>
 
 <template>
-    <div :class="[$style.BricksTextEditorToolbar, { [$style._compact]: props.compact }]">
+    <div
+        :class="[
+            $style.BricksTextEditorToolbar,
+            { [$style._compact]: props.compact, [$style._stretchRows]: props.stretchRows },
+        ]"
+    >
         <div
             v-for="(group, index) in props.groups"
             :key="group.name"
@@ -117,10 +159,11 @@ function getTooltipText(title: string): string {
                     ),
                 },
             ]"
+            :style="{ '--toolbar-group-weight': getGroupWeight(group, index) }"
         >
             <template v-for="item in group.items" :key="item.title">
                 <template v-if="!('type' in item)">
-                    <BricksTooltip v-if="props.useTooltips">
+                    <BricksTooltip v-if="props.useTooltips" :class="$style.toolbarItem">
                         <template #activator>
                             <button
                                 type="button"
@@ -217,28 +260,28 @@ function getTooltipText(title: string): string {
                 </template>
 
                 <template v-else-if="'type' in item && item.type === 'editable-select'">
-                    <BricksTooltip v-if="props.useTooltips">
+                    <BricksTooltip v-if="props.useTooltips" :class="$style.toolbarItem">
                         <template #activator>
-                            <BricksToolbarEditableSelect :item="item" />
+                            <BricksToolbarEditableSelect :class="$style.toolbarItem" :item="item" />
                         </template>
                         <BricksTooltipHint :text="getTooltipText(item.title)" />
                     </BricksTooltip>
-                    <BricksToolbarEditableSelect v-else :item="item" />
+                    <BricksToolbarEditableSelect v-else :class="$style.toolbarItem" :item="item" />
                 </template>
 
                 <template v-else-if="'type' in item && item.type === 'color'">
-                    <BricksTooltip v-if="props.useTooltips">
+                    <BricksTooltip v-if="props.useTooltips" :class="$style.toolbarItem">
                         <template #activator>
-                            <BricksToolbarColorPicker :item="item" />
+                            <BricksToolbarColorPicker :class="$style.toolbarItem" :item="item" />
                         </template>
                         <BricksTooltipHint :text="getTooltipText(item.title)" />
                     </BricksTooltip>
-                    <BricksToolbarColorPicker v-else :item="item" />
+                    <BricksToolbarColorPicker v-else :class="$style.toolbarItem" :item="item" />
                 </template>
             </template>
 
-            <template v-if="props.showImageInsert && index === props.groups.length - 1">
-                <BricksTooltip v-if="props.useTooltips">
+            <template v-if="hasImageInsert(index)">
+                <BricksTooltip v-if="props.useTooltips" :class="$style.toolbarItem">
                     <template #activator>
                         <button
                             type="button"
@@ -275,6 +318,8 @@ function getTooltipText(title: string): string {
     --toolbar-select-flex: 1 1 auto;
     --toolbar-select-min-width: 0;
     --toolbar-select-max-width: none;
+    --toolbar-stretch: 0;
+    --toolbar-expandable-weight: 1000;
 
     overflow-x: clip;
     display: flex;
@@ -282,6 +327,10 @@ function getTooltipText(title: string): string {
     flex-wrap: wrap;
     gap: var(--toolbar-gap) calc(var(--toolbar-group-gap) * 2 + 1px);
     width: 100%;
+
+    &._stretchRows {
+        --toolbar-stretch: 1;
+    }
 
     &._compact {
         --toolbar-btn-size: 2.4rem;
@@ -306,6 +355,7 @@ function getTooltipText(title: string): string {
     position: relative;
     display: flex;
     align-items: center;
+    flex-grow: calc(var(--toolbar-group-weight, 0) * var(--toolbar-stretch));
     gap: 0.2rem;
 
     &:not(:first-child):before {
@@ -319,16 +369,21 @@ function getTooltipText(title: string): string {
     }
 
     &._expandable {
-        flex: 1 1 10rem;
+        flex: var(--toolbar-expandable-weight) 1 10rem;
         min-width: 10rem;
     }
+}
+
+.toolbarItem {
+    display: flex;
+    flex: var(--toolbar-stretch) 0 auto;
 }
 
 .toolbarButton {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
+    flex: var(--toolbar-stretch) 0 auto;
     width: var(--toolbar-btn-size);
     height: var(--toolbar-btn-size);
     border-radius: var(--bricks-border-radius-xs);

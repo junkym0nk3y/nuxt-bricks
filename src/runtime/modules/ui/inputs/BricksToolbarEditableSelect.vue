@@ -297,8 +297,9 @@ async function focusCustomInput(): Promise<void> {
 .triggerButton {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
-    flex-shrink: 0;
+    flex: 1 0 auto;
     height: var(--toolbar-btn-size, 2.6rem);
     padding: 0 0.6rem;
     border-radius: var(--bricks-border-radius-xs);
@@ -319,7 +320,6 @@ async function focusCustomInput(): Promise<void> {
     }
 
     &._iconOnly {
-        justify-content: center;
         width: 3rem;
         padding: 0;
     }

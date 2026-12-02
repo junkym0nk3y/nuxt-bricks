@@ -133,6 +133,7 @@ function handleModalClose(): void {
                         :groups="toolbarGroups"
                         use-tooltips
                         show-image-insert
+                        stretch-rows
                         @request-image="handleRequestImage"
                     />
                 </div>
