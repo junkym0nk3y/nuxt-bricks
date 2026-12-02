@@ -53,6 +53,8 @@ export function buildDefaultFormState(): TPublishFormState {
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         createdAt: '',
         updatedAt: '',
     };
@@ -87,6 +89,8 @@ export function buildCopyFormState(
         headCode: page.headCode,
         bodyEndCode: page.bodyEndCode,
         noindex: page.noindex,
+        passTrackingParams: page.passTrackingParams,
+        trackingDomains: page.trackingDomains,
         createdAt: '',
         updatedAt: '',
     };
@@ -117,6 +121,8 @@ export function buildEditFormState(page: TPublishedPageSummary): TPublishFormSta
         headCode: page.headCode,
         bodyEndCode: page.bodyEndCode,
         noindex: page.noindex,
+        passTrackingParams: page.passTrackingParams,
+        trackingDomains: page.trackingDomains,
         createdAt: page.createdAt,
         updatedAt: page.updatedAt,
     };
@@ -153,6 +159,9 @@ export function normalizeFormState(formState: Partial<TPublishFormState>): TPubl
         headCode: formState.headCode ?? null,
         bodyEndCode: formState.bodyEndCode ?? null,
         noindex: formState.noindex === true,
+        // Nor the tracking settings: such a draft keeps the default of a page, on
+        passTrackingParams: formState.passTrackingParams !== false,
+        trackingDomains: formState.trackingDomains ?? '',
         createdAt: formState.createdAt ?? defaults.createdAt,
         updatedAt: formState.updatedAt ?? defaults.updatedAt,
     };

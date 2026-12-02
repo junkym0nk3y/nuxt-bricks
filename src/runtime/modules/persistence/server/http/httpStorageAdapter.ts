@@ -138,7 +138,8 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
                 );
 
                 // A backend written before the page code fields does not return them:
-                // the page then simply has no code and stays indexable
+                // the page then simply has no code, stays indexable and passes the
+                // tracking parameters, the default of a new page
                 return withOpenPageAccess({
                     ...row,
                     thumbnailUrl: row.thumbnailUrl ?? null,
@@ -147,6 +148,8 @@ export function createHttpStorageAdapter(options: IHttpStorageAdapterOptions): I
                     headCode: row.headCode ?? null,
                     bodyEndCode: row.bodyEndCode ?? null,
                     noindex: row.noindex ?? false,
+                    passTrackingParams: row.passTrackingParams ?? true,
+                    trackingDomains: row.trackingDomains ?? '',
                 } as IBricksPageRow);
             } catch (error: unknown) {
                 if (isNotFoundError(error)) {

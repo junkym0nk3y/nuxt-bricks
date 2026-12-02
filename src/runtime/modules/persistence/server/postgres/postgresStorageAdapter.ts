@@ -186,9 +186,10 @@ export function createPostgresStorageAdapter(): IStorageAdapter {
                     `INSERT INTO bricks_pages
                     (pagename, title, description, keywords, social_image, layout,
                      background_color, url_prefix, subdomain, viewport_config, schema,
-                     published, head_code, body_end_code, noindex, author_id)
+                     published, head_code, body_end_code, noindex, pass_tracking_params,
+                     tracking_domains, author_id)
                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                            $15, $16)
+                            $15, $16, $17, $18)
                     RETURNING ${PAGE_SELECT_FIELDS}`,
                     [
                         payload.pagename,
@@ -206,6 +207,8 @@ export function createPostgresStorageAdapter(): IStorageAdapter {
                         payload.headCode ?? null,
                         payload.bodyEndCode ?? null,
                         payload.noindex ?? false,
+                        payload.passTrackingParams ?? true,
+                        payload.trackingDomains ?? '',
                         authorId,
                     ]
                 );

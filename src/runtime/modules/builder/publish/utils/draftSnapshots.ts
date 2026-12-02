@@ -29,6 +29,8 @@ function pickComparableFormState(formState: TPublishFormState): Record<string, u
         headCode: formState.headCode ?? '',
         bodyEndCode: formState.bodyEndCode ?? '',
         noindex: formState.noindex === true,
+        passTrackingParams: formState.passTrackingParams !== false,
+        trackingDomains: formState.trackingDomains ?? '',
     };
 }
 

@@ -484,7 +484,9 @@
                 "urlPrefixAddressTaken": "With this prefix the page URL is taken by another route",
                 "subdomainFormat": "Only lowercase letters, digits and hyphens are allowed",
                 "subdomainMax": "Maximum 63 characters",
-                "codeMax": "Maximum 20000 characters"
+                "codeMax": "Maximum 20000 characters",
+                "trackingDomainsMax": "Maximum 1000 characters",
+                "trackingDomainsFormat": "Enter domains without a protocol or path, e.g. site.com"
             },
             "seo": {
                 "sectionLabel": "SEO & Meta",
@@ -496,6 +498,13 @@
                 "keywordsPlaceholder": "promo, landing, marketing",
                 "noindexLabel": "Hide from search engines (noindex)",
                 "noindexHint": "The page stays reachable by its link, but search engines will not index it."
+            },
+            "tracking": {
+                "sectionLabel": "Tracking parameters",
+                "hint": "The parameters of the page address — utm_*, yclid, gclid, calltouch_* and others — are appended to the link a visitor follows. Only to links to this same site and to the domains in the list, their subdomains included. Parameters the link already has stay as they are. Domains with a lock come from the site settings and apply to every page.",
+                "passLabel": "Pass parameters into links",
+                "domainsLabel": "Domains",
+                "domainsPlaceholder": "site.com"
             },
             "code": {
                 "sectionLabel": "Page code",

@@ -40,6 +40,8 @@ export function buildPagePayload(
         headCode: formState.headCode || null,
         bodyEndCode: formState.bodyEndCode || null,
         noindex: formState.noindex,
+        passTrackingParams: formState.passTrackingParams,
+        trackingDomains: formState.trackingDomains,
     };
 }
 
@@ -63,5 +65,7 @@ export function buildMetaPatchPayload(values: IPublishPageFormValues): IUpdatePa
         headCode: values.headCode || null,
         bodyEndCode: values.bodyEndCode || null,
         noindex: values.noindex,
+        passTrackingParams: values.passTrackingParams,
+        trackingDomains: values.trackingDomains,
     };
 }

@@ -60,6 +60,7 @@ import BricksCloseButton from '../../../ui/base/modal/BricksCloseButton.vue';
 import BricksIconButton from '../../../ui/base/icon-button/BricksIconButton.vue';
 import BuilderPublishSeoFields from './BuilderPublishSeoFields.vue';
 import BuilderPublishPageCodeFields from './BuilderPublishPageCodeFields.vue';
+import BuilderPublishTrackingFields from './BuilderPublishTrackingFields.vue';
 import BuilderPublishPublicationCard from './BuilderPublishPublicationCard.vue';
 import BuilderPublishDetailsPanelOgImage from './BuilderPublishDetailsPanelOgImage.vue';
 import BuilderPublishDetailsPanelRouting from './BuilderPublishDetailsPanelRouting.vue';
@@ -97,6 +98,8 @@ const {
     headCode,
     bodyEndCode,
     noindex,
+    passTrackingParams,
+    trackingDomains,
     errors,
     isDirty,
     isSaving,
@@ -322,6 +325,13 @@ defineExpose({
                 :page="props.page"
                 :errors="errors"
                 :is-disabled="isSaving || !canEdit"
+            />
+
+            <BuilderPublishTrackingFields
+                v-model:pass-tracking-params="passTrackingParams"
+                v-model:tracking-domains="trackingDomains"
+                :errors="errors"
+                :disabled="isSaving || !canEdit"
             />
 
             <BuilderPublishPageCodeFields

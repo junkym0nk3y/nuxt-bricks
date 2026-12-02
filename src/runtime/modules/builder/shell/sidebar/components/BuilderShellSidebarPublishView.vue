@@ -76,6 +76,7 @@ import BricksFieldHint from '../../../../ui/inputs/BricksFieldHint.vue';
 import BuilderPublishDevicesModal from '../../../publish/components/BuilderPublishDevicesModal.vue';
 import BuilderPublishSeoFields from '../../../publish/components/BuilderPublishSeoFields.vue';
 import BuilderPublishPageCodeFields from '../../../publish/components/BuilderPublishPageCodeFields.vue';
+import BuilderPublishTrackingFields from '../../../publish/components/BuilderPublishTrackingFields.vue';
 import BuilderPublishPublicationCard from '../../../publish/components/BuilderPublishPublicationCard.vue';
 import BuilderShellSidebarNavigationEditor from './BuilderShellSidebarNavigationEditor.vue';
 import BuilderShellSidebarPublishSocialImage from './BuilderShellSidebarPublishSocialImage.vue';
@@ -214,7 +215,8 @@ function fieldError(
 }
 
 /**
- * Collects the errors of the SEO fields for the shared SEO component.
+ * Collects the errors of the validated text fields for the shared sections: the SEO
+ * fields, the tracking domains and the page code.
  *
  * @param formErrors - vee-validate errors of the current form.
  * @returns Errors keyed by field.
@@ -227,6 +229,7 @@ function mergeSeoErrors(formErrors: Record<string, string | undefined>): TPublis
         keywords: fieldError(formErrors, 'keywords'),
         headCode: fieldError(formErrors, 'headCode'),
         bodyEndCode: fieldError(formErrors, 'bodyEndCode'),
+        trackingDomains: fieldError(formErrors, 'trackingDomains'),
     };
 }
 
@@ -241,7 +244,14 @@ function mergeSeoErrors(formErrors: Record<string, string | undefined>): TPublis
  */
 function handleSeoFieldUpdate(
     setFieldValue: (field: string, value: string) => void,
-    field: 'title' | 'pagename' | 'description' | 'keywords' | 'headCode' | 'bodyEndCode',
+    field:
+        | 'title'
+        | 'pagename'
+        | 'description'
+        | 'keywords'
+        | 'headCode'
+        | 'bodyEndCode'
+        | 'trackingDomains',
     value: string
 ): void {
     if (!touchedFields.value.has(field)) {
@@ -282,6 +292,16 @@ function handleRoutingFieldUpdate(
  */
 function handleNoindexUpdate(value: boolean): void {
     handleUpdateField('noindex', value);
+}
+
+/**
+ * Writes the tracking switch into the store. Like noindex it is not validated, so the
+ * form is left alone.
+ *
+ * @param value - New value of the switch.
+ */
+function handlePassTrackingParamsUpdate(value: boolean): void {
+    handleUpdateField('passTrackingParams', value);
 }
 
 /**
@@ -514,6 +534,19 @@ watch(formKey, () => {
                 <BuilderShellSidebarNavigationEditor />
             </div>
 
+            <BuilderPublishTrackingFields
+                v-if="!props.isTemplate"
+                :class="$style.trackingFields"
+                :pass-tracking-params="settings.passTrackingParams !== false"
+                :tracking-domains="settings.trackingDomains || ''"
+                :errors="mergeSeoErrors(errors)"
+                :disabled="isSubmitting"
+                @update:pass-tracking-params="handlePassTrackingParamsUpdate"
+                @update:tracking-domains="
+                    (val: string) => handleSeoFieldUpdate(setFieldValue, 'trackingDomains', val)
+                "
+            />
+
             <BuilderPublishPageCodeFields
                 v-if="!props.isTemplate"
                 :class="$style.codeFields"
@@ -609,6 +642,7 @@ watch(formKey, () => {
 }
 
 .seoFields,
+.trackingFields,
 .codeFields {
     margin-bottom: 1.6rem;
 }

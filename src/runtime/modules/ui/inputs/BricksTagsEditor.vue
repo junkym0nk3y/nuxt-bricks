@@ -8,6 +8,9 @@
  * scale are dark, and the tag did not read. For the same reason the remove button
  * highlights in white rather than in `danger-500`: red on a blue fill fails
  * contrast just as the tag itself did.
+ *
+ * A locked tag takes the quiet `neutral` tone and a lock glyph in place of the remove
+ * button: the same fill as an editable tag would offer an action the chip does not have.
  */
 
 // #region Imports
@@ -33,6 +36,8 @@ const props = withDefaults(defineProps<IBricksTagsEditorProps>(), {
     placeholder: '',
     disabled: false,
     errorMessage: null,
+    lockedTags: () => [],
+    normalizeTag: undefined,
 });
 // #endregion
 
@@ -59,6 +64,11 @@ let lastEmittedTags: string[] | null = null;
 // #region Computed
 const displayPlaceholder = computed<string>(
     () => props.placeholder || t('bricks.properties.gallery.tagPlaceholder')
+);
+
+/** The placeholder stays only while the box holds no chip at all, locked ones included */
+const hasChips = computed<boolean>(
+    () => props.modelValue.length > 0 || props.lockedTags.length > 0
 );
 
 /** An external error takes precedence over the editor's own limit refusal */
@@ -88,13 +98,14 @@ function isSameTags(first: string[], second: string[]): boolean {
 }
 
 /**
- * Checks whether a tag set fits within the limit of the joined value.
+ * Checks whether a tag set fits within the limit of the joined value. Only a missing limit
+ * means none: a caller that has used the whole limit up passes `0`, and nothing fits then.
  *
  * @param tags - Tag set to check.
  * @returns Whether the set fits (always true without maxLength).
  */
 function fitsLimit(tags: string[]): boolean {
-    if (!props.maxLength) {
+    if (props.maxLength === undefined) {
         return true;
     }
 
@@ -102,7 +113,8 @@ function fitsLimit(tags: string[]): boolean {
 }
 
 /**
- * Adds tags from the entered text: trimming, dropping empties and duplicates. It
+ * Adds tags from the entered text: trimming and normalizing (`normalizeTag`),
+ * dropping empties, duplicates and locked tags. It
  * stops at the first tag that does not fit the limit — that tag and everything
  * after it is returned to the caller to stay in the input field: input swallowed
  * silently would look like lost text.
@@ -115,8 +127,9 @@ function commitTags(parts: string[]): string {
     let added = 0;
 
     for (let index = 0; index < parts.length; index += 1) {
-        const tag = parts[index].trim();
-        if (!tag || next.includes(tag)) {
+        const typed = parts[index].trim();
+        const tag = typed && props.normalizeTag ? props.normalizeTag(typed) : typed;
+        if (!tag || next.includes(tag) || props.lockedTags.includes(tag)) {
             continue;
         }
 
@@ -253,6 +266,13 @@ watch(
             @click="focusInput"
         >
             <div :class="$style.tags">
+                <BricksBadge v-for="tag in props.lockedTags" :key="`locked-${tag}`" tone="neutral">
+                    <span :class="$style.tagText">{{ tag }}</span>
+                    <span :class="$style.tagLock" aria-hidden="true">
+                        <BricksIcon icon="ta:outline-lock" />
+                    </span>
+                </BricksBadge>
+
                 <BricksBadge v-for="(tag, index) in props.modelValue" :key="`tag-${index}`">
                     <span :class="$style.tagText">{{ tag }}</span>
                     <button
@@ -271,7 +291,7 @@ watch(
                     type="text"
                     :class="$style.input"
                     :value="inputValue"
-                    :placeholder="props.modelValue.length === 0 ? displayPlaceholder : ''"
+                    :placeholder="hasChips ? '' : displayPlaceholder"
                     :disabled="props.disabled"
                     :aria-label="props.ariaLabel || undefined"
                     :aria-invalid="Boolean(displayedError)"
@@ -370,6 +390,16 @@ watch(
     &:hover {
         background-color: rgb(from var(--bricks-static-white) r g b / 24%);
     }
+
+    svg {
+        width: 1rem;
+        height: 1rem;
+    }
+}
+
+.tagLock {
+    display: inline-flex;
+    align-items: center;
 
     svg {
         width: 1rem;

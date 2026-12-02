@@ -55,6 +55,8 @@ function makePageRow(overrides: Partial<IBricksPageRow> = {}): IBricksPageRow {
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         layout: null,
         socialImage: null,
         urlPrefix: null,

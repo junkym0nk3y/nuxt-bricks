@@ -50,6 +50,8 @@ export const PAGE_SELECT_FIELDS = `
     head_code as "headCode",
     body_end_code as "bodyEndCode",
     noindex,
+    pass_tracking_params as "passTrackingParams",
+    tracking_domains as "trackingDomains",
     revision,
     created_at as "createdAt",
     updated_at as "updatedAt",
@@ -78,6 +80,8 @@ export const PAGE_SUMMARY_FIELDS = `
     head_code as "headCode",
     body_end_code as "bodyEndCode",
     noindex,
+    pass_tracking_params as "passTrackingParams",
+    tracking_domains as "trackingDomains",
     revision,
     created_at as "createdAt",
     updated_at as "updatedAt",
@@ -243,6 +247,8 @@ export const PAGE_UPDATE_FIELDS: ReadonlySet<string> = new Set([
     'headCode',
     'bodyEndCode',
     'noindex',
+    'passTrackingParams',
+    'trackingDomains',
 ]);
 
 /**

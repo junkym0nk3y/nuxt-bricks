@@ -35,6 +35,8 @@ function buildPage(overrides: Partial<IPublishedPage>): IPublishedPage {
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         layout: 'default',
         socialImage: null,
         urlPrefix: null,

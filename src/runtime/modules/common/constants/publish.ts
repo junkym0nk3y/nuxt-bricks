@@ -41,6 +41,13 @@ export const KEYWORDS_MAX_LENGTH = 255;
 export const PAGE_CODE_MAX_LENGTH = 20000;
 
 /**
+ * Bound of the extra tracking domains of a page, counted over the joined string the way
+ * `keywords` is: what the tags editor measures and what goes into the `tracking_domains`
+ * column.
+ */
+export const TRACKING_DOMAINS_MAX_LENGTH = 1000;
+
+/**
  * Sample input of the page code fields — code rather than product text, so it is not
  * translated. Lives here and not in the component: a closing script tag inside
  * `<script setup>` would end the block of the SFC.

@@ -29,6 +29,8 @@ function buildFormState(overrides: Partial<TPublishFormState> = {}): TPublishFor
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         layout: 'default',
         backgroundColor: '#000000',
         socialImage: 'https://cdn.example.com/og.png',
@@ -89,6 +91,8 @@ describe('buildMetaPatchPayload: частичный PATCH meta-полей пан
         headCode: '',
         bodyEndCode: '',
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
     };
 
     it('тримит строки и приводит пустые опциональные поля к null', () => {
@@ -105,6 +109,8 @@ describe('buildMetaPatchPayload: частичный PATCH meta-полей пан
             headCode: null,
             bodyEndCode: null,
             noindex: false,
+            passTrackingParams: true,
+            trackingDomains: '',
         });
     });
 

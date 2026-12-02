@@ -38,6 +38,10 @@ export function toPublicPageProjection(page: IBricksPageRow): TPublicPageProject
         headCode: page.headCode,
         bodyEndCode: page.bodyEndCode,
         noindex: page.noindex,
+        // The renderer reads both on the client to put the tracking parameters on the
+        // links; the domains are no secret, the links of the page show them anyway
+        passTrackingParams: page.passTrackingParams,
+        trackingDomains: page.trackingDomains,
         createdAt: page.createdAt,
         updatedAt: page.updatedAt,
     };

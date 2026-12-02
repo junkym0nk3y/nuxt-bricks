@@ -31,6 +31,8 @@ const BASE_PAGE: IPublishedPage = {
     headCode: null,
     bodyEndCode: null,
     noindex: false,
+    passTrackingParams: true,
+    trackingDomains: '',
     revision: 1,
     createdAt: '2026-07-01T00:00:00Z',
     updatedAt: '2026-07-09T00:00:00Z',
@@ -51,6 +53,8 @@ const BASE_FORM_STATE: TPublishFormState = {
     headCode: null,
     bodyEndCode: null,
     noindex: false,
+    passTrackingParams: true,
+    trackingDomains: '',
     createdAt: '',
     updatedAt: '',
 };

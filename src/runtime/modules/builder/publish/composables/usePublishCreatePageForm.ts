@@ -43,6 +43,8 @@ function buildEmptyFormValues(): IPublishPageFormValues {
         headCode: '',
         bodyEndCode: '',
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
     };
 }
 

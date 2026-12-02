@@ -125,3 +125,24 @@ export interface IRendererPageCodeOptions {
     isPreview: boolean;
 }
 // #endregion
+
+// #region useRendererTrackingParams
+/**
+ * Options of the useRendererTrackingParams composable.
+ */
+export interface IRendererTrackingParamsOptions {
+    /** Data of the current page: its switch and its extra domains are read on every click. */
+    page: ComputedRef<IPublishedPage | null>;
+    isPreview: boolean;
+}
+
+/**
+ * A link the listener rewrote: the `href` the author wrote and the one written over it.
+ * The next activation starts from the authored one while the link still holds what was
+ * written, so a stale parameter does not pass for a parameter of the author.
+ */
+export interface IRendererTrackingLinkRecord {
+    authored: string;
+    written: string;
+}
+// #endregion

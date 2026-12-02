@@ -92,9 +92,10 @@ export function matchesPageSubdomain(
 }
 
 /**
- * Picks the third-party code of a page and its `noindex` flag. Absent from an
- * external backend that predates the fields and from old snapshots: the page then
- * has no code and stays indexable.
+ * Picks the third-party code of a page, its `noindex` flag and its tracking settings.
+ * Absent from an external backend that predates the fields and from old snapshots: the
+ * page then has no code, stays indexable and passes the tracking parameters, the default
+ * of a new page.
  *
  * @param page - Page data already in camelCase.
  * @returns The page code fields.
@@ -104,6 +105,8 @@ function pickPageCode(page: Partial<IPublishedPage>): IBricksPageCode {
         headCode: page.headCode ?? null,
         bodyEndCode: page.bodyEndCode ?? null,
         noindex: page.noindex === true,
+        passTrackingParams: page.passTrackingParams !== false,
+        trackingDomains: typeof page.trackingDomains === 'string' ? page.trackingDomains : '',
     };
 }
 
@@ -209,8 +212,8 @@ export function normalizePublishedPage(
  * very date. `revision` is not carried over — there is nothing to write from a
  * preview, so a precondition is of no use.
  *
- * The page code and `noindex` come from the page as well: a version does not carry
- * them, and a restored version runs with the code the page has now.
+ * The page code, `noindex` and the tracking settings come from the page as well: a
+ * version does not carry them, and a restored version runs with the code the page has now.
  *
  * @param rawVersion - Response of `GET /api/bricks/:id/versions/:versionId` (snake_case possible).
  * @param page - Summary of the current page.
@@ -236,6 +239,8 @@ export function normalizePageVersionPreview(
         headCode: page.headCode,
         bodyEndCode: page.bodyEndCode,
         noindex: page.noindex,
+        passTrackingParams: page.passTrackingParams,
+        trackingDomains: page.trackingDomains,
         createdAt: page.createdAt,
         updatedAt: pageUpdatedAt || page.updatedAt,
         revision: undefined,

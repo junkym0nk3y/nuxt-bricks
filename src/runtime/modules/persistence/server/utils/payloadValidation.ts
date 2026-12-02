@@ -22,6 +22,7 @@ import {
     SUBDOMAIN_MAX_LENGTH,
     SUBDOMAIN_PATTERN,
     TITLE_MAX_LENGTH,
+    TRACKING_DOMAINS_MAX_LENGTH,
     URL_PREFIX_MAX_LENGTH,
     URL_PREFIX_PATTERN,
 } from '../../../common/constants/publish';
@@ -41,6 +42,7 @@ import type { IBricksPageAddress } from '../../../common/types/pageAddress';
 import { validateSchemaComponentGraph } from '../../../common/utils/bricks/schemaContract';
 import { validateDeviceSet } from '../../../common/utils/bricks/devices';
 import { toPageAddress } from '../../../common/utils/bricks/pageAddress';
+import { isTrackingDomain, parseTrackingDomains } from '../../../common/utils/trackingParams';
 import {
     DEFAULT_BRICKS_ROUTE_PREFIXES,
     getBuilderPagePath,
@@ -76,6 +78,8 @@ const CREATE_PAGE_KEYS = new Set([
     'headCode',
     'bodyEndCode',
     'noindex',
+    'passTrackingParams',
+    'trackingDomains',
 ]);
 
 const UPDATE_PAGE_KEYS = new Set([...CREATE_PAGE_KEYS, 'thumbnailUrl', 'expectedRevision']);
@@ -120,6 +124,26 @@ function validateViewportConfig(value: unknown): TBricksPageDeviceSet | null {
     }
 
     return validation.value;
+}
+
+/**
+ * Validates the extra tracking domains of a page: the joined string within its bound and
+ * every domain in the canonical form. Not normalized here: the form brings the input to
+ * bare domains, and a request that skipped it gets a refusal instead of a guess at what it
+ * meant.
+ *
+ * @param value - The field's raw value.
+ * @returns The trimmed string.
+ */
+function validateTrackingDomains(value: unknown): string {
+    const domains = requireString(value, 'trackingDomains', {
+        max: TRACKING_DOMAINS_MAX_LENGTH,
+    });
+    if (!parseTrackingDomains(domains).every(isTrackingDomain)) {
+        invalid('Field "trackingDomains" must list bare lowercase domains separated by commas');
+    }
+
+    return domains;
 }
 
 /**
@@ -310,6 +334,15 @@ function validatePageMetaFields(body: Record<string, unknown>): Partial<IUpdateP
     const noindex = optionalBoolean(body.noindex, 'noindex');
     if (noindex !== undefined) {
         result.noindex = noindex;
+    }
+
+    const passTrackingParams = optionalBoolean(body.passTrackingParams, 'passTrackingParams');
+    if (passTrackingParams !== undefined) {
+        result.passTrackingParams = passTrackingParams;
+    }
+
+    if (body.trackingDomains !== undefined) {
+        result.trackingDomains = validateTrackingDomains(body.trackingDomains);
     }
 
     return result;

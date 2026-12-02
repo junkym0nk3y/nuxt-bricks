@@ -360,6 +360,22 @@ export function applyBricksRuntimeConfig(
         { routing: false, navigation: false }
     );
 
+    // Public: the renderer appends the parameters on the client. The defaults (the
+    // parameter list) and the normalization of the domains live in the runtime util
+    // (`resolveTrackingParamsConfig`), so an installation that says nothing passes the
+    // default parameters to the host of the page alone. A list set in `runtimeConfig`
+    // replaces the option's one rather than being merged with it the way `defu` merges
+    // arrays: a domain left out there must stop getting the parameters, as it does under
+    // an env override. Both keys stay present, or the env override would have no key to
+    // land on
+    const runtimeTrackingParams = (publicConfig.bricksTrackingParams ?? {}) as NonNullable<
+        IBricksModuleOptions['trackingParams']
+    >;
+    publicConfig.bricksTrackingParams = {
+        domains: runtimeTrackingParams.domains ?? options.trackingParams?.domains ?? [],
+        params: runtimeTrackingParams.params ?? options.trackingParams?.params ?? [],
+    };
+
     applyBricksAuthRuntimeConfig(runtimeConfig, publicConfig, options);
 
     // The data backend mode is build-time: resolved from the merged options+env;

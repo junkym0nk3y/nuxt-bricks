@@ -12,7 +12,9 @@ import {
     PAGENAME_MIN_LENGTH,
     TITLE_MAX_LENGTH,
     TITLE_MIN_LENGTH,
+    TRACKING_DOMAINS_MAX_LENGTH,
 } from '../../../common/constants/publish';
+import { isTrackingDomain, parseTrackingDomains } from '../../../common/utils/trackingParams';
 import { useBricksPageAddress } from '../../../common/composables/useBricksPageAddress';
 
 /**
@@ -168,6 +170,30 @@ function validatePageCodeFields(
 }
 
 /**
+ * Validates the extra tracking domains under the server's rules: the bound of the joined
+ * string and the format of every domain. The state arrives from a localStorage draft too,
+ * bypassing the field that normalizes the input.
+ *
+ * @param formState - Normalized form state.
+ * @param errors - Error accumulator (mutated).
+ */
+function validateTrackingDomainsField(
+    formState: TPublishFormState,
+    errors: Record<string, string>
+): void {
+    const value = formState.trackingDomains?.trim() || '';
+
+    if (value.length > TRACKING_DOMAINS_MAX_LENGTH) {
+        errors.trackingDomains = t('bricks.publish.validation.trackingDomainsMax');
+        return;
+    }
+
+    if (!parseTrackingDomains(value).every(isTrackingDomain)) {
+        errors.trackingDomains = t('bricks.publish.validation.trackingDomainsFormat');
+    }
+}
+
+/**
  * Validates the publish settings before a preview or a publication: the mandatory
  * pagename/title/description, their lengths, the shape of the pagename and of the
  * routing fields, the uniqueness of the address.
@@ -240,6 +266,7 @@ export function validatePublishFormState(
 
     validateOptionalRoutingFields(normalized, errors);
     validatePageCodeFields(normalized, errors);
+    validateTrackingDomainsField(normalized, errors);
     validateAddressUniqueness(address, isAddressAvailable, errors);
 
     return { formState: normalized, errors };

@@ -40,6 +40,8 @@ function buildFormState(overrides: Partial<TPublishFormState> = {}): TPublishFor
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         layout: 'default',
         backgroundColor: '#ffffff',
         socialImage: null,

@@ -4,6 +4,7 @@ import type { TPublishFormState } from '../../../common/types/bricks-api';
 
 // Utils
 import { normalizeUrlPrefix, toPageAddress } from '../../../common/utils/bricks/pageAddress';
+import { isTrackingDomain, parseTrackingDomains } from '../../../common/utils/trackingParams';
 
 // Yup
 import { boolean, object, string, type ValidationError } from 'yup';
@@ -19,6 +20,7 @@ import {
     SUBDOMAIN_MAX_LENGTH,
     TITLE_MAX_LENGTH,
     TITLE_MIN_LENGTH,
+    TRACKING_DOMAINS_MAX_LENGTH,
     URL_PREFIX_MAX_LENGTH,
 } from '../../../common/constants/publish';
 
@@ -127,6 +129,20 @@ export function createPublishValidationSchema(options: IPublishValidationSchemaO
             .trim()
             .max(PAGE_CODE_MAX_LENGTH, () => t('bricks.publish.validation.codeMax')),
         noindex: boolean(),
+        passTrackingParams: boolean(),
+        // The same two rules as the server's: the bound of the joined string and every
+        // domain in the canonical form. The field normalizes the input on its way in, so
+        // the format test catches what did not parse as a domain at all
+        trackingDomains: string()
+            .trim()
+            .max(TRACKING_DOMAINS_MAX_LENGTH, () =>
+                t('bricks.publish.validation.trackingDomainsMax')
+            )
+            .test(
+                'trackingDomainsFormat',
+                () => t('bricks.publish.validation.trackingDomainsFormat'),
+                (value): boolean => parseTrackingDomains(value).every(isTrackingDomain)
+            ),
     }).test('addressUnique', function (form): boolean | ValidationError {
         // Uniqueness is checked at the level of the object rather than in a test
         // of a field: it is the whole address that is taken, and a test hanging on

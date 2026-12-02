@@ -1,9 +1,9 @@
 /**
- * The shared sections of the page settings — the SEO fields and the page code: the
- * sidebar of the builder and the details panel of the dashboard draw them with one
- * component each but own the form each in their own way (the vee-validate `<Form>`
- * against `useForm`), so the values and the errors arrive as props. The switches of the
- * optional sections (`usePublishPageSections`) live here too.
+ * The shared sections of the page settings — the SEO fields, the tracking parameters and
+ * the page code: the sidebar of the builder and the details panel of the dashboard draw
+ * them with one component each but own the form each in their own way (the vee-validate
+ * `<Form>` against `useForm`), so the values and the errors arrive as props. The switches
+ * of the optional sections (`usePublishPageSections`) live here too.
  */
 
 import type { TPublishFormErrors } from './dashboard';
@@ -43,6 +43,22 @@ export interface IPublishPageCodeFieldsProps {
 export interface IPublishPageCodeFieldsEmits {
     'update:headCode': [value: string];
     'update:bodyEndCode': [value: string];
+}
+
+/** The tracking parameters section: the same hosts, the same ownership of the form */
+export interface IPublishTrackingFieldsProps {
+    /** The published page passes the tracking parameters of its address into its links */
+    passTrackingParams: boolean;
+    /** The extra tracking domains as a string — exactly the shape they are stored in */
+    trackingDomains: string;
+    errors: Pick<TPublishFormErrors, 'trackingDomains'>;
+    /** The form is busy writing — the fields are blocked whole */
+    disabled?: boolean;
+}
+
+export interface IPublishTrackingFieldsEmits {
+    'update:passTrackingParams': [value: boolean];
+    'update:trackingDomains': [value: string];
 }
 
 // #region usePublishPageSections

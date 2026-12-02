@@ -21,6 +21,8 @@ function makePageRow(): IBricksPageRow {
         headCode: null,
         bodyEndCode: null,
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         layout: 'default',
         socialImage: 'https://cdn.example.com/og.webp',
         urlPrefix: 'docs',

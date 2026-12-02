@@ -23,18 +23,24 @@ import { usePublishStore } from '../stores/publish';
 // #endregion
 
 /**
- * Builds the page code values of the form (no code becomes an empty string).
+ * Builds the page code values of the form (no code becomes an empty string) together with
+ * the tracking settings, which live next to the code in the page row.
  *
  * @param page - A page, or null.
  * @returns The page code values of the meta form.
  */
 function buildPageCodeValues(
     page: TPublishedPageSummary | null
-): Pick<IPublishPageFormValues, 'headCode' | 'bodyEndCode' | 'noindex'> {
+): Pick<
+    IPublishPageFormValues,
+    'headCode' | 'bodyEndCode' | 'noindex' | 'passTrackingParams' | 'trackingDomains'
+> {
     return {
         headCode: page?.headCode ?? '',
         bodyEndCode: page?.bodyEndCode ?? '',
         noindex: page?.noindex === true,
+        passTrackingParams: page?.passTrackingParams !== false,
+        trackingDomains: page?.trackingDomains ?? '',
     };
 }
 
@@ -104,6 +110,8 @@ export function usePublishPageForm(
     const [headCode] = defineField('headCode');
     const [bodyEndCode] = defineField('bodyEndCode');
     const [noindex] = defineField('noindex');
+    const [passTrackingParams] = defineField('passTrackingParams');
+    const [trackingDomains] = defineField('trackingDomains');
 
     const isSaving = ref(false);
     // #endregion
@@ -178,6 +186,8 @@ export function usePublishPageForm(
         headCode,
         bodyEndCode,
         noindex,
+        passTrackingParams,
+        trackingDomains,
         errors,
         isDirty,
         isSaving,

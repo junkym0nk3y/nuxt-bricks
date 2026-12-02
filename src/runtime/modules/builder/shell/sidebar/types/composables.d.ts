@@ -217,6 +217,8 @@ export interface IPublishFormInitialValues {
     /** The page code is validated by length, so it travels into the form as well */
     headCode: string;
     bodyEndCode: string;
+    /** The extra tracking domains are validated by format, so they travel into the form too */
+    trackingDomains: string;
 }
 
 /**

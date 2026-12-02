@@ -156,11 +156,47 @@ describe('BricksTagsEditor: предел длины склеенного зна�
         expect((wrapper.find('input').element as HTMLInputElement).value).toBe('page');
     });
 
+    it('maxLength 0 — лимит исчерпан, а не снят: тег не принимается', async () => {
+        const wrapper = mountEditor({ maxLength: 0 });
+
+        await typeInto(wrapper, 'site.ru,');
+
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
     it('без maxLength лимита нет — редактор остаётся общим элементом кита', async () => {
         const wrapper = mountEditor();
 
         await typeInto(wrapper, 'a'.repeat(500) + ',');
 
         expect(lastEmittedTags(wrapper)).toEqual(['a'.repeat(500)]);
+    });
+});
+
+describe('BricksTagsEditor: несъёмные теги', () => {
+    it('показывает несъёмный тег без кнопки удаления', () => {
+        const wrapper = mountEditor({ modelValue: ['site.ru'], lockedTags: ['glorax.com'] });
+
+        expect(wrapper.text()).toContain('glorax.com');
+        expect(wrapper.findAll('button[aria-label^="bricks.common.removeTag"]')).toHaveLength(1);
+        expect(
+            wrapper.find('button[aria-label^="bricks.common.removeTag"]').attributes('aria-label')
+        ).toContain('site.ru');
+    });
+
+    it('не добавляет введённый несъёмный тег в свои', async () => {
+        const wrapper = mountEditor({ lockedTags: ['glorax.com'] });
+
+        await typeInto(wrapper, 'glorax.com, site.ru,');
+
+        expect(lastEmittedTags(wrapper)).toEqual(['site.ru']);
+    });
+
+    it('Backspace в пустом поле не трогает несъёмный тег', async () => {
+        const wrapper = mountEditor({ lockedTags: ['glorax.com'] });
+
+        await wrapper.find('input').trigger('keydown', { key: 'Backspace' });
+
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
     });
 });

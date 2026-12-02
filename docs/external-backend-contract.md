@@ -143,33 +143,41 @@ nuxt-bricks сам), метаданные регистрируются у вас
 
 Полная строка страницы (`IBricksPageRow`) — обязательные поля:
 
-| Поле              | Тип                      | Примечание                                                                                     |
-| ----------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `id`              | number                   |                                                                                                |
-| `pagename`        | string                   | Уникален В ПРЕДЕЛАХ своего `urlPrefix`                                                         |
-| `title`           | string \| null           |                                                                                                |
-| `description`     | string \| null           |                                                                                                |
-| `keywords`        | string \| null           |                                                                                                |
-| `backgroundColor` | string \| null           |                                                                                                |
-| `layout`          | string \| null           |                                                                                                |
-| `socialImage`     | string \| null           |                                                                                                |
-| `urlPrefix`       | string \| null           | Вместе с `pagename` — адрес страницы                                                           |
-| `subdomain`       | string \| null           |                                                                                                |
-| `thumbnailUrl`    | string \| null           | Машинное поле (пишется PATCH'ем)                                                               |
-| `viewportConfig`  | array \| null            | Набор устройств страницы; хранить как есть (JSONB-семантика), `null` — наследует набор проекта |
-| `schema`          | object (`IBricksSchema`) | Хранить как есть (JSONB-семантика)                                                             |
-| `published`       | boolean                  |                                                                                                |
-| `headCode`        | string \| null           | Сырой HTML в конец `<head>` опубликованной страницы; хранить как есть, без санитайза           |
-| `bodyEndCode`     | string \| null           | Сырой HTML в конец `<body>`; правила те же, что у `headCode`                                   |
-| `noindex`         | boolean                  | `<meta name="robots" content="noindex">` на опубликованной странице                            |
-| `revision`        | number                   | Монотонный счётчик изменений строки                                                            |
-| `createdAt`       | string (ISO 8601)        |                                                                                                |
-| `updatedAt`       | string (ISO 8601)        |                                                                                                |
+| Поле                 | Тип                      | Примечание                                                                                     |
+| -------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `id`                 | number                   |                                                                                                |
+| `pagename`           | string                   | Уникален В ПРЕДЕЛАХ своего `urlPrefix`                                                         |
+| `title`              | string \| null           |                                                                                                |
+| `description`        | string \| null           |                                                                                                |
+| `keywords`           | string \| null           |                                                                                                |
+| `backgroundColor`    | string \| null           |                                                                                                |
+| `layout`             | string \| null           |                                                                                                |
+| `socialImage`        | string \| null           |                                                                                                |
+| `urlPrefix`          | string \| null           | Вместе с `pagename` — адрес страницы                                                           |
+| `subdomain`          | string \| null           |                                                                                                |
+| `thumbnailUrl`       | string \| null           | Машинное поле (пишется PATCH'ем)                                                               |
+| `viewportConfig`     | array \| null            | Набор устройств страницы; хранить как есть (JSONB-семантика), `null` — наследует набор проекта |
+| `schema`             | object (`IBricksSchema`) | Хранить как есть (JSONB-семантика)                                                             |
+| `published`          | boolean                  |                                                                                                |
+| `headCode`           | string \| null           | Сырой HTML в конец `<head>` опубликованной страницы; хранить как есть, без санитайза           |
+| `bodyEndCode`        | string \| null           | Сырой HTML в конец `<body>`; правила те же, что у `headCode`                                   |
+| `noindex`            | boolean                  | `<meta name="robots" content="noindex">` на опубликованной странице                            |
+| `passTrackingParams` | boolean                  | Опубликованная страница дописывает рекламные метки своего адреса в ссылки                      |
+| `trackingDomains`    | string                   | Дополнительные домены для меток через запятую; хранить как есть                                |
+| `revision`           | number                   | Монотонный счётчик изменений строки                                                            |
+| `createdAt`          | string (ISO 8601)        |                                                                                                |
+| `updatedAt`          | string (ISO 8601)        |                                                                                                |
 
 - `headCode`, `bodyEndCode` и `noindex` появились позже остальных полей. Backend,
   который их ещё не хранит, работает дальше: на публичном чтении модуль подставляет
   `null`, `null` и `false`, и у страницы просто нет кода, а индексация разрешена.
   Значения из PATCH такой backend при этом теряет.
+- `passTrackingParams` и `trackingDomains` появились ещё позже, правило то же: без
+  них модуль подставляет `true` и `''` — страница передаёт метки, своих доменов у
+  неё нет. Формы билдера присылают оба поля в каждом POST и PATCH страницы, даже
+  при правке одного заголовка. Поэтому backend, который их не хранит, должен
+  пропускать неизвестные поля, а не отвечать 400: строгая проверка тела сломает
+  сохранение любой страницы.
 - `GET {base}` отдаёт сводки — те же поля **без `schema`**
   (`TBricksPageSummaryRow`). Полная строка — только point-lookup.
 - `POST {base}` принимает `ICreatePagePayload` (`pagename`, `schema`,

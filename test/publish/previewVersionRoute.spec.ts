@@ -40,6 +40,8 @@ const PAGE: TPublishedPageSummary = {
     headCode: null,
     bodyEndCode: null,
     noindex: false,
+    passTrackingParams: true,
+    trackingDomains: '',
     revision: 3,
     createdAt: '2026-07-01T00:00:00Z',
     updatedAt: '2026-07-31T10:00:00Z',

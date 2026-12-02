@@ -50,11 +50,11 @@ export interface IBricksPageMetadata {
 }
 
 /**
- * Third-party code and the indexing switch of a page.
+ * Third-party code, the indexing switch and the tracking parameters of a page.
  *
  * Apart from `IBricksPageMetadata` because a version does not carry them: restoring a
- * version brings back the content of the page, while its counters and its indexing stay
- * as they are now — the same way a restore leaves the SEO fields alone.
+ * version brings back the content of the page, while its counters, its indexing and its
+ * tracking stay as they are now — the same way a restore leaves the SEO fields alone.
  */
 export interface IBricksPageCode {
     /**
@@ -67,6 +67,17 @@ export interface IBricksPageCode {
     bodyEndCode: string | null;
     /** Asks search engines not to index the page: `<meta name="robots" content="noindex">` */
     noindex: boolean;
+    /**
+     * The published page appends the tracking parameters of its address (utm_*, yclid,
+     * gclid and the like) to a link a visitor follows, if the link leads to the host of the
+     * page itself or to a tracked domain. On unless the page turns it off.
+     */
+    passTrackingParams: boolean;
+    /**
+     * Tracked domains of the page on top of the ones the installation sets
+     * (`bricks.trackingParams.domains`), joined by a comma. A domain covers its subdomains.
+     */
+    trackingDomains: string;
 }
 
 /**
@@ -177,6 +188,8 @@ export interface ICreatePagePayload {
     headCode?: string | null;
     bodyEndCode?: string | null;
     noindex?: boolean;
+    passTrackingParams?: boolean;
+    trackingDomains?: string;
 }
 
 export interface IUpdatePagePayload {
@@ -196,6 +209,8 @@ export interface IUpdatePagePayload {
     headCode?: string | null;
     bodyEndCode?: string | null;
     noindex?: boolean;
+    passTrackingParams?: boolean;
+    trackingDomains?: string;
     /**
      * Precondition of optimistic locking (NOT a writable field): the row revision
      * the client expects. On a mismatch with the current one the adapter has to

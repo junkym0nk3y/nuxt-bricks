@@ -195,6 +195,20 @@ export interface IBricksTagsEditorProps {
     maxLength?: number;
     /** External error (vee-validate, server); wins over an internal refusal */
     errorMessage?: string | null;
+    /**
+     * Tags shown ahead of the editable ones that cannot be removed: they come from
+     * elsewhere (an option of the installation) and are not part of `modelValue`. Typing
+     * one of them adds nothing, and they do not count toward `maxLength`.
+     */
+    lockedTags?: string[];
+    /**
+     * Brings a typed tag to its stored form before the editor compares it with the
+     * other tags and sends it out (a pasted link to a bare domain, say). It has to
+     * happen here rather than in the caller: a set the caller rewrote comes back as a
+     * substitution from the outside, and the editor clears the rest of a pasted list
+     * still waiting in the field. An empty result drops the tag.
+     */
+    normalizeTag?: (tag: string) => string;
 }
 
 export interface IBricksTagsEditorEmits {

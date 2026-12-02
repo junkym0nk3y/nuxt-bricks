@@ -109,12 +109,40 @@ describe('page code payload validation', () => {
     });
 });
 
+describe('tracking settings payload validation', () => {
+    it('accepts the switch and bare domains', () => {
+        expect(
+            validateUpdatePagePayload({
+                passTrackingParams: false,
+                trackingDomains: ' glorax.com, spb.xn--80afwcpmj.xn--p1ai ',
+            })
+        ).toEqual({
+            passTrackingParams: false,
+            trackingDomains: 'glorax.com, spb.xn--80afwcpmj.xn--p1ai',
+        });
+    });
+
+    it('rejects a domain written as a link or in capitals rather than guessing at it', () => {
+        for (const trackingDomains of ['https://glorax.com', 'Glorax.com', 'glorax.com/flats']) {
+            expect(() => validateUpdatePagePayload({ trackingDomains })).toThrow(/trackingDomains/);
+        }
+    });
+
+    it('rejects a switch that is not a boolean', () => {
+        expect(() =>
+            validateCreatePagePayload(makeCreateBody({ passTrackingParams: 'false' }))
+        ).toThrow(/passTrackingParams/);
+    });
+});
+
 describe('page code columns', () => {
     it('reads the code and the flag in both the full and the summary projection', () => {
         for (const fields of [PAGE_SELECT_FIELDS, PAGE_SUMMARY_FIELDS]) {
             expect(fields).toContain('head_code as "headCode"');
             expect(fields).toContain('body_end_code as "bodyEndCode"');
             expect(fields).toMatch(/\bnoindex\b/);
+            expect(fields).toContain('pass_tracking_params as "passTrackingParams"');
+            expect(fields).toContain('tracking_domains as "trackingDomains"');
         }
     });
 
@@ -145,18 +173,18 @@ describe('page code on create in the Postgres adapter', () => {
         });
 
         const [sql, values] = queryOneMock.mock.calls[0] as [string, unknown[]];
-        expect(sql).toContain('head_code, body_end_code, noindex');
-        expect(values.slice(-4, -1)).toEqual([HEAD_CODE, BODY_CODE, true]);
+        expect(sql).toContain('head_code, body_end_code, noindex, pass_tracking_params');
+        expect(values.slice(-6, -3)).toEqual([HEAD_CODE, BODY_CODE, true]);
     });
 
-    it('creates a page without code and indexable when the payload is silent', async () => {
+    it('creates a page without code, indexable and passing the tracking parameters when the payload is silent', async () => {
         await createPostgresStorageAdapter().createPage({
             pagename: 'landing',
             schema: { components: [] },
         });
 
         const [, values] = queryOneMock.mock.calls[0] as [string, unknown[]];
-        expect(values.slice(-4, -1)).toEqual([null, null, false]);
+        expect(values.slice(-6, -1)).toEqual([null, null, false, true, '']);
     });
 });
 
@@ -177,5 +205,22 @@ describe('page code in the public projection', () => {
         expect(projection.headCode).toBe(HEAD_CODE);
         expect(projection.bodyEndCode).toBe(BODY_CODE);
         expect(projection.noindex).toBe(true);
+    });
+
+    it('carries the tracking settings: the renderer reads them on the client', () => {
+        const row: IBricksPageRow = {
+            ...buildPage({ passTrackingParams: false, trackingDomains: 'glorax.com' }),
+            schema: { components: [] },
+            revision: 1,
+            authorId: null,
+            authorName: null,
+            accessRestricted: false,
+            editorIds: [],
+        };
+
+        const projection = toPublicPageProjection(row);
+
+        expect(projection.passTrackingParams).toBe(false);
+        expect(projection.trackingDomains).toBe('glorax.com');
     });
 });

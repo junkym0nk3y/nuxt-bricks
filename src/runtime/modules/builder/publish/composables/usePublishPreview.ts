@@ -105,6 +105,8 @@ export function usePublishPreview(): IUsePublishPreviewReturn {
                 headCode: formState.headCode || null,
                 bodyEndCode: formState.bodyEndCode || null,
                 noindex: formState.noindex === true,
+                passTrackingParams: formState.passTrackingParams !== false,
+                trackingDomains: formState.trackingDomains ?? '',
                 createdAt: formState.createdAt,
                 updatedAt: formState.updatedAt,
                 schema,

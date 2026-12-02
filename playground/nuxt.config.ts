@@ -8,6 +8,10 @@ export default defineNuxtConfig({
             mode: 'database', // 'basic' (the default) | 'database'
             sessionMaxAgeSeconds: 604800, // cookie session lifetime, 7 days (database only)
         },
+        // Domains every published page passes the utm and click-id parameters to
+        trackingParams: {
+            domains: ['glorax.com'],
+        },
     },
     devtools: { enabled: true },
     // Works around a Nuxt 3.x race (nuxt/nuxt#33606): Vite scans manifest.js earlier than

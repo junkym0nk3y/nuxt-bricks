@@ -20,6 +20,7 @@ import { useRendererBricks } from '../composables/useRendererBricks';
 import { useRendererDataSources } from '../composables/useRendererDataSources';
 import { useRendererPreviewSync } from '../composables/useRendererPreviewSync';
 import { useRendererPageCode } from '../composables/useRendererPageCode';
+import { useRendererTrackingParams } from '../composables/useRendererTrackingParams';
 import { normalizeBrickPath } from '../../common/utils/bricks/paths';
 import { isRenderableSchemaComponent } from '../../common/utils/bricks/schemaContract';
 import { buildRendererComponentIndex } from '../utils/componentIndex';
@@ -147,6 +148,7 @@ const { currentDevice, resolutionText, closePreview } = useRendererPreviewSync({
 // After the preview sync: its mount hook swaps in the localStorage snapshot first,
 // so the preview runs the code of the snapshot right away rather than the saved one
 useRendererPageCode({ page, isPreview });
+useRendererTrackingParams({ page, isPreview });
 // #endregion
 
 // #region Computed

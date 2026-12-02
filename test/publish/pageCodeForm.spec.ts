@@ -54,6 +54,8 @@ function buildFormValues(overrides: Partial<IPublishPageFormValues> = {}): IPubl
         headCode: '',
         bodyEndCode: '',
         noindex: false,
+        passTrackingParams: true,
+        trackingDomains: '',
         ...overrides,
     };
 }
@@ -212,5 +214,63 @@ describe('page code length check', () => {
         await expect(
             schema.validateAt('headCode', buildFormValues({ headCode: HEAD_CODE }))
         ).resolves.toBe(HEAD_CODE);
+    });
+});
+
+describe('tracking settings of the page', () => {
+    it('passes the parameters on a page from a backend or a draft without the fields', () => {
+        const page = normalizePublishedPage({ id: 1, pagename: 'landing' });
+        const formState = normalizeFormState({ pagename: 'landing' });
+
+        expect(page.passTrackingParams).toBe(true);
+        expect(page.trackingDomains).toBe('');
+        expect(formState.passTrackingParams).toBe(true);
+        expect(formState.trackingDomains).toBe('');
+    });
+
+    it('keeps a switch the page turned off', () => {
+        expect(
+            normalizePublishedPage({ id: 1, pagename: 'landing', pass_tracking_params: false })
+                .passTrackingParams
+        ).toBe(false);
+    });
+
+    it('counts an edit of the switch or of the domains as a change of the form', () => {
+        const base = buildFormState();
+
+        expect(isFormStateEqual(base, buildFormState({ passTrackingParams: false }))).toBe(false);
+        expect(isFormStateEqual(base, buildFormState({ trackingDomains: 'site.ru' }))).toBe(false);
+    });
+
+    it('sends both with the page save and with the meta PATCH', () => {
+        const fields = { passTrackingParams: false, trackingDomains: 'site.ru' };
+
+        expect(buildPagePayload({ components: [] }, buildFormState(fields))).toMatchObject(fields);
+        expect(buildMetaPatchPayload(buildFormValues(fields))).toMatchObject(fields);
+    });
+
+    it('stops a draft carrying a link instead of a domain, in the check and in the schema', async () => {
+        const { errors } = validatePublishFormState(
+            buildFormState({ trackingDomains: 'site.ru, https://glorax.com' }),
+            () => true
+        );
+        const schema = createPublishValidationSchema({
+            t: (key) => key,
+            isPageAddressFree: () => true,
+            isEditorAddressFree: () => true,
+            isAddressAvailable: () => true,
+            getExcludeId: () => undefined,
+        });
+
+        expect(errors.trackingDomains).toBe('bricks.publish.validation.trackingDomainsFormat');
+        await expect(
+            schema.validateAt(
+                'trackingDomains',
+                buildFormValues({ trackingDomains: 'https://x.ru' })
+            )
+        ).rejects.toThrow('bricks.publish.validation.trackingDomainsFormat');
+        await expect(
+            schema.validateAt('trackingDomains', buildFormValues({ trackingDomains: 'site.ru' }))
+        ).resolves.toBe('site.ru');
     });
 });

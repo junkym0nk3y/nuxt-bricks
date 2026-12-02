@@ -306,4 +306,22 @@ export interface IBricksModuleOptions {
         routing?: boolean;
         navigation?: boolean;
     };
+    /**
+     * Passing the tracking parameters of the address (utm_*, yclid, gclid, calltouch_* and
+     * the like) into the links of published pages. A page appends them to the link a
+     * visitor follows when the link leads to the host of the page itself, to one of
+     * `domains` or to an extra domain of the page; the switch and the extra domains are
+     * in the page settings, on by default.
+     * - domains — domains every page passes the parameters to; a domain covers its
+     *   subdomains. The page settings show them as tags that cannot be removed;
+     * - params — the parameter names, replacing the default list; a trailing `*` matches
+     *   a prefix (`utm_*`).
+     *
+     * ENV override: NUXT_PUBLIC_BRICKS_TRACKING_PARAMS_DOMAINS,
+     * NUXT_PUBLIC_BRICKS_TRACKING_PARAMS_PARAMS (comma-separated).
+     */
+    trackingParams?: {
+        domains?: string[];
+        params?: string[];
+    };
 }

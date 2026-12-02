@@ -200,6 +200,9 @@ export interface IPublishPageFormValues {
     headCode: string;
     bodyEndCode: string;
     noindex: boolean;
+    passTrackingParams: boolean;
+    /** The extra tracking domains as a string — exactly the shape they are stored in */
+    trackingDomains: string;
 }
 
 export interface IPublishPageFormOptions {

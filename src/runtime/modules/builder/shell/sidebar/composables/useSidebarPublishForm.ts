@@ -47,6 +47,7 @@ export function useSidebarPublishForm(): IUseSidebarPublishFormReturn {
         subdomain: settings.value.subdomain || '',
         headCode: settings.value.headCode || '',
         bodyEndCode: settings.value.bodyEndCode || '',
+        trackingDomains: settings.value.trackingDomains || '',
     }));
 
     /**
