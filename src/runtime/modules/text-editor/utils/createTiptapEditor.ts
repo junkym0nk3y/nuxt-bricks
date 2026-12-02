@@ -42,6 +42,7 @@ async function loadTiptapModules() {
         { ResizableImage },
         { ResizableVideo },
         { BoldOverride },
+        { PlainTextPaste },
     ] = await Promise.all([
         import('@tiptap/vue-3'),
         import('@tiptap/starter-kit'),
@@ -57,6 +58,7 @@ async function loadTiptapModules() {
         import('../tiptap/resizableImage'),
         import('../tiptap/resizableVideo'),
         import('../tiptap/boldOverride'),
+        import('../tiptap/plainTextPaste'),
     ]);
 
     return {
@@ -75,6 +77,7 @@ async function loadTiptapModules() {
         ResizableImage,
         ResizableVideo,
         BoldOverride,
+        PlainTextPaste,
     };
 }
 
@@ -110,6 +113,7 @@ export async function createTiptapEditor(
         ResizableImage,
         ResizableVideo,
         BoldOverride,
+        PlainTextPaste,
     } = modules;
 
     const editor = new TiptapEditor({
@@ -160,7 +164,13 @@ export async function createTiptapEditor(
             }),
             ResizableImage,
             ResizableVideo,
+            PlainTextPaste,
         ],
+        // Pasted text keeps its characters. The paste rules of the marks read markup in
+        // it: `*text*` became italic and `~~text~~` struck through, with the asterisks
+        // and tildes gone, though `PlainTextPaste` brings the text as it is. The rule of
+        // links stays: an address in the pasted text still becomes a link.
+        enablePasteRules: ['link'],
         ...(options.editorProps ? { editorProps: options.editorProps } : {}),
         ...(options.onUpdate ? { onUpdate: options.onUpdate } : {}),
     });
