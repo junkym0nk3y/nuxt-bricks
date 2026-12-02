@@ -155,6 +155,41 @@ describe('tracking domains', () => {
         expect(normalizeTrackingDomain('file:///tmp/site.ru')).toBe('file:///tmp/site.ru');
     });
 
+    it('restores the spaces of a host the browser percent-encoded instead of rejecting it', () => {
+        // Chrome parses `https://not a domain` into the host `not%20a%20domain`, where
+        // Node throws; the stub reproduces the browser
+        vi.stubGlobal(
+            'URL',
+            class {
+                hostname = 'not%20a%20domain';
+            }
+        );
+
+        try {
+            expect(normalizeTrackingDomain('Not a domain')).toBe('not a domain');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('restores no escape but an inner space', () => {
+        expect(normalizeTrackingDomain('custom://site%2eexample/')).toBe('site%2eexample');
+        expect(normalizeTrackingDomain('custom://site.example%2cother.example/')).toBe(
+            'site.example%2cother.example'
+        );
+        expect(normalizeTrackingDomain('custom://site.ru%e2%80%8b/')).toBe('site.ru%e2%80%8b');
+        expect(normalizeTrackingDomain('custom://bob%3apass%40site.ru/')).toBe(
+            'bob%3apass%40site.ru'
+        );
+        expect(normalizeTrackingDomain('custom://site.example%20/')).toBe('site.example%20');
+    });
+
+    it('keeps only the host of a pasted link whose host is not a domain', () => {
+        expect(normalizeTrackingDomain('https://alice:demo-pass@localhost:8443/catalog')).toBe(
+            'localhost'
+        );
+    });
+
     it('rejects a domain that a link could never have as its host', () => {
         expect(isTrackingDomain('glorax.com')).toBe(true);
         expect(isTrackingDomain('shop.123')).toBe(false);

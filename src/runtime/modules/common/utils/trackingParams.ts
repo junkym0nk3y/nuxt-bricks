@@ -82,11 +82,16 @@ export function isTrackingDomain(value: string): boolean {
 }
 
 /**
- * Brings what a person typed to a bare domain: drops the scheme, the path and the port,
- * the `*.` of a wildcard (a domain covers its subdomains anyway) and turns an
- * internationalized domain into punycode. Input that does not parse, or parses to an
+ * Brings what a person typed to a bare domain: drops the scheme, the credentials, the path
+ * and the port, the `*.` of a wildcard (a domain covers its subdomains anyway) and turns
+ * an internationalized domain into punycode. Input that does not parse, or parses to an
  * address without a host (`file:///…`), is returned trimmed and lowercased, for the
  * validation to report: an empty result would drop the tag without a word.
+ *
+ * Whatever parses yields its host alone, even when the host is not a domain: the tag goes
+ * into the local draft of the editor, and the whole input would keep there the password of
+ * `https://user:pass@localhost/…`. An encoded host is shown the way it was typed —
+ * `readableHost` explains when that is safe.
  *
  * @param value - A domain, an address or a pasted link.
  * @returns The domain in the canonical form, or the input when it is not one.
@@ -104,10 +109,35 @@ export function normalizeTrackingDomain(value: string): string {
         : `https://${withoutWildcard}`;
 
     try {
-        return new URL(address).hostname.replace(/\.$/, '') || trimmed;
+        const host = new URL(address).hostname.replace(/\.$/, '');
+
+        return host ? readableHost(host) : trimmed;
     } catch {
         return trimmed;
     }
+}
+
+/**
+ * A parsed host with its spaces back. Chrome does not reject a space in a host the way the
+ * URL standard does but percent-encodes it, so `not a domain` came out as the tag
+ * `not%20a%20domain` — something the person never typed.
+ *
+ * Only the space is restored: a space never makes a domain valid, while full decoding
+ * would — under a scheme of its own the parser keeps every escape, and
+ * `custom://site%2eexample/` would become the valid `site.example`, `%2c` a comma that
+ * splits one tag into two domains, `%e2%80%8b` an invisible character behind a domain that
+ * looks valid, and `%3a`/`%40` text shaped like credentials. A space at an edge stays
+ * encoded too: reading the field back would trim it away, and the tag would turn into a
+ * different one.
+ *
+ * @param host - A non-empty host out of `URL`.
+ * @returns The host with its spaces back when it stays the same tag, otherwise as it is.
+ */
+function readableHost(host: string): string {
+    const typed = host.replace(/%20/g, ' ');
+    const [single, ...rest] = parseTrackingDomains(typed);
+
+    return single === typed && rest.length === 0 ? typed : host;
 }
 
 /**
