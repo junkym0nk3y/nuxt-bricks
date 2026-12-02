@@ -14,14 +14,10 @@ import { sanitizeRichTextHtml } from '../../common/utils/sanitize/sanitizeRichTe
 // #endregion
 
 // #region Props
-// `fontSize` is declared but unused in the styles: the size arrives as the
-// `--bricks-text-font-size` CSS variable, which the definition sets on both surfaces,
-// and the generated rule picks the value of the current device with a fallback to the
-// base size. Without the declaration the prop would leak into the DOM as a `fontsize`
-// attribute
+// The text of the block is 1.6rem; any other size is set inline by the text editor and
+// travels inside `content`
 const props = withDefaults(defineProps<IBlockTextProps>(), {
     componentId: '',
-    fontSize: undefined,
     marginTop: 0,
     marginBottom: 0,
 });
@@ -120,7 +116,7 @@ function handleEditorClick(event: MouseEvent): void {
 
 <style module lang="scss">
 .BlockText {
-    font-size: var(--bricks-text-font-size, 1.8rem);
+    font-size: 1.6rem;
     line-height: 1.6;
 
     &.isEditing {

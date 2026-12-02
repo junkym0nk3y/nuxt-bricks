@@ -244,16 +244,10 @@ export type TLayoutProps =
 
 /**
  * Props of the Text block.
- *
- * `fontSize` is a responsive property: before the move to CSS variables the size was
- * set by `@container` queries right inside the SFC, but `container-type` is declared
- * on `.bricks-canvas` only, so on a published page the text always stayed at the base
- * size.
  */
 export interface IBlockTextProps {
     componentId?: string;
     content?: string;
-    fontSize?: number;
     marginTop?: string | number;
     marginBottom?: string | number;
 }

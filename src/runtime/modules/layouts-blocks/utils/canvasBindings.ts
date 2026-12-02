@@ -4,7 +4,7 @@ import type { IBlockCanvasContext } from '../types/registry';
 // #endregion
 
 /**
- * Canvas binding of a leaf block with inline editing (Title/Text/Svg):
+ * Canvas binding of a leaf block with inline editing (Svg):
  * boundProps plus componentId — the editor needs the id for the double click.
  *
  * @param ctx - Canvas binding context.

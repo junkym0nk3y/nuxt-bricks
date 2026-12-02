@@ -4,16 +4,10 @@ import type { IBlockCanvasContext, IBlockDefinition, IBlockRenderContext } from 
 // Vue
 import { h, defineAsyncComponent, type VNode } from 'vue';
 
-// Constants
-import { BLOCK_TEXT_BASE_FONT_SIZE, BLOCK_TEXT_LEGACY_FONT_SIZES } from '../constants/blockText';
-
 // Utils
-import { bindBoundPropsWithComponentId } from '../utils/canvasBindings';
 import { coerceBlockProps } from '../utils/propertyCoercion';
 import { hasOwnKey } from '../../common/utils/safeRecord';
 import {
-    getOverriddenDeviceKeys,
-    getResponsiveOverrides,
     gridPlacementStyle,
     hasResponsiveValue,
     makeResponsiveVars,
@@ -27,6 +21,59 @@ import {
 // the eager version out of canvasBlockComponents.ts.
 const BlockText = defineAsyncComponent(() => import('./BlockText.vue'));
 
+/** Panel properties of Text: the props BlockText declares, `componentId` aside */
+const TEXT_PROPERTIES: IBlockDefinition['properties'] = [
+    {
+        name: 'content',
+        type: 'textarea',
+        label: 'bricks.blocks.text.props.content.label',
+        default: '',
+    },
+    {
+        name: 'marginTop',
+        responsive: true,
+        type: 'number',
+        label: 'bricks.blocks.text.props.marginTop.label',
+        default: 0,
+        step: 0.2,
+        unit: 'rem',
+        group: 'bricks.blocks.text.groups.spacing',
+    },
+    {
+        name: 'marginBottom',
+        responsive: true,
+        type: 'number',
+        label: 'bricks.blocks.text.props.marginBottom.label',
+        default: 0,
+        step: 0.2,
+        unit: 'rem',
+        group: 'bricks.blocks.text.groups.spacing',
+    },
+];
+
+/**
+ * Picks the props of the declared properties out of the props of a schema.
+ *
+ * A key BlockText does not declare falls through onto its root element as an attribute,
+ * on the canvas and on the published page alike: the overrides turned into
+ * `responsive="[object Object]"`, and a `fontSize` saved while Text still had the
+ * property — every block added back then has one — into `fontsize="1.8"`.
+ *
+ * @param props - Props of the schema component.
+ * @returns The props BlockText declares.
+ */
+function pickTextProps(props: Record<string, unknown>): Record<string, unknown> {
+    const picked: Record<string, unknown> = {};
+
+    for (const property of TEXT_PROPERTIES) {
+        if (hasOwnKey(props, property.name)) {
+            picked[property.name] = props[property.name];
+        }
+    }
+
+    return picked;
+}
+
 /**
  * Published render of Text: the canvas component without the editor chrome, so it is
  * rendered directly.
@@ -38,94 +85,38 @@ function renderTextPublished(ctx: IBlockRenderContext): VNode {
     const { component, definition, extraClasses, extraAttrs, styles } = ctx;
     // Both surfaces used to read the raw schema here — the canvas binds `boundProps`
     // and builds the same variables out of the same untouched object — so neither
-    // consulted the descriptor, and a `fontSize` of Infinity set the size of the block
-    // to `Infinityrem` in the editor and on the page alike.
-    //
-    // The RAW props are what gets folded, with nothing laying in defaults before it:
-    // the legacy branch of `buildTextFontSizeVars` tells "no fontSize of its own" from
-    // "has one" by presence, and a default materialized first would switch that branch
-    // off and resize the text of every existing page on narrow devices at once.
-    // Coercion itself is safe here — it never adds a property the schema lacks.
+    // consulted the descriptor, and a value it rejects (a number of Infinity) reached
+    // the variables of the block in the editor and on the page alike. Coercion never
+    // adds a property the schema lacks.
     const componentProps = coerceBlockProps(
         definition.properties,
         component.props as Record<string, unknown>
     );
     const style: Record<string, string> = {
         ...gridPlacementStyle(component),
-        ...buildTextFontSizeVars(componentProps),
         ...buildTextSpacingVars(componentProps),
     };
 
     return h(BlockText, {
-        ...componentProps,
+        ...pickTextProps(componentProps),
         key: component.id,
         id: component.htmlId || undefined,
         class: [styles.bricksText, ...extraClasses],
         style,
         // The attribute is mandatory: it is what the generated rule that selects the
-        // per-device font size matches on (`[data-bricks-layout="text"]`)
+        // per-device margins matches on (`[data-bricks-layout="text"]`)
         'data-bricks-layout': 'text',
         ...extraAttrs,
     });
 }
 
 /**
- * Computes the per-device font size variables of Text.
- *
- * Older schemas have no `fontSize` property at all, and their size came from
- * `@container` queries in the SFC. Simply taking the base value is not an option — all
- * existing text would get larger on narrow devices. So a schema without a `fontSize` of
- * its own gets the former sizes under the canonical keys of
- * `BLOCK_TEXT_LEGACY_FONT_SIZES`, and anything missing from that table (a new
- * intermediate device) inherits the base size.
- *
- * @param props - Block props coerced against the property definitions, `responsive`
- *   included. Coerced rather than raw: the size is picked by the generated rule keyed
- *   on the variable, so an unfolded value would set the size of the block on both
- *   surfaces at once, past the bounds its own definition declares.
- * @returns CSS variables of the font size.
- */
-function buildTextFontSizeVars(props: Record<string, unknown>): Record<string, string> {
-    const hasOwnFontSize = props.fontSize !== undefined;
-    const base = Number(props.fontSize) || BLOCK_TEXT_BASE_FONT_SIZE;
-
-    const vars: Record<string, string> = { '--bricks-text-font-size-base': `${base}rem` };
-
-    if (!hasOwnFontSize) {
-        for (const [key, size] of Object.entries(BLOCK_TEXT_LEGACY_FONT_SIZES)) {
-            vars[`--bricks-text-font-size-${key}`] = `${size}rem`;
-        }
-
-        return vars;
-    }
-
-    for (const device of getOverriddenDeviceKeys(props)) {
-        const overrides = getResponsiveOverrides(props, device);
-
-        // Explicit overrides only: a device that overrides something else has to
-        // inherit the base size through the CSS fallback rather than get a copy of the
-        // base value in its own variable
-        if (!hasOwnKey(overrides, 'fontSize')) {
-            continue;
-        }
-
-        const value = Number(overrides.fontSize);
-
-        if (Number.isFinite(value) && value > 0) {
-            vars[`--bricks-text-font-size-${device}`] = `${value}rem`;
-        }
-    }
-
-    return vars;
-}
-
-/**
  * Computes the per-device margin variables of Text.
  *
- * The margins live in variables rather than in the props of the component for the same
- * reason the font size does: the value of the device is picked by the generated CSS
- * rule, one rule for the canvas sheet and one for the width of the published page, so
- * both surfaces read one table instead of each folding the overrides on its own.
+ * The margins live in variables rather than in the props of the component: the value of
+ * the device is picked by the generated CSS rule, one rule for the canvas sheet and one
+ * for the width of the published page, so both surfaces read one table instead of each
+ * folding the overrides on its own.
  *
  * @param props - Block props coerced against the property definitions, `responsive`
  *   included.
@@ -161,14 +152,11 @@ function buildTextSpacingVars(props: Record<string, unknown>): Record<string, st
 }
 
 /**
- * Canvas binding of Text: the block props plus the same per-device variables the
- * published render gets.
+ * Canvas binding of Text: the declared props, the id the editor needs for the double
+ * click, and the same per-device variables the published render gets.
  *
- * The variables are needed on the canvas too: the size is chosen by the generated rule
- * keyed on `data-bricks-viewport`, not by the prop. Otherwise a legacy schema without a
- * `fontSize` of its own would show the base size on the canvas even though it used to be
- * smaller on a narrow sheet — and the builder would disagree with the published page
- * again, only the other way round.
+ * The variables are needed on the canvas too: the margin of the drawn sheet is chosen by
+ * the generated rule keyed on `data-bricks-viewport`, not by the prop.
  *
  * @param ctx - Canvas binding context.
  * @param coercedProps - Block props folded against the property definitions.
@@ -179,8 +167,10 @@ function bindTextCanvas(
     coercedProps: Record<string, unknown>
 ): Record<string, unknown> {
     return {
-        ...bindBoundPropsWithComponentId(ctx),
-        style: { ...buildTextFontSizeVars(coercedProps), ...buildTextSpacingVars(coercedProps) },
+        componentId: ctx.component.id,
+        ...pickTextProps(ctx.boundProps),
+        id: ctx.component.htmlId || undefined,
+        style: buildTextSpacingVars(coercedProps),
         'data-bricks-layout': 'text',
     };
 }
@@ -201,49 +191,12 @@ export const blockTextDefinition: IBlockDefinition = {
     responsiveMode: 'all',
     responsiveCssVars: {
         prefix: 'text',
-        vars: ['font-size', 'mt', 'mb'],
+        vars: ['mt', 'mb'],
     },
     canvasBind: bindTextCanvas,
     renderPublished: renderTextPublished,
     seedProps: (translate) => ({
         content: `<p>${translate('bricks.blocks.text.defaultContent')}</p>`,
     }),
-    properties: [
-        {
-            name: 'content',
-            type: 'textarea',
-            label: 'bricks.blocks.text.props.content.label',
-            default: '',
-        },
-        {
-            name: 'fontSize',
-            type: 'number',
-            label: 'bricks.blocks.text.props.fontSize.label',
-            default: BLOCK_TEXT_BASE_FONT_SIZE,
-            min: 0.8,
-            step: 0.2,
-            unit: 'rem',
-            responsive: true,
-        },
-        {
-            name: 'marginTop',
-            responsive: true,
-            type: 'number',
-            label: 'bricks.blocks.text.props.marginTop.label',
-            default: 0,
-            step: 0.2,
-            unit: 'rem',
-            group: 'bricks.blocks.text.groups.spacing',
-        },
-        {
-            name: 'marginBottom',
-            responsive: true,
-            type: 'number',
-            label: 'bricks.blocks.text.props.marginBottom.label',
-            default: 0,
-            step: 0.2,
-            unit: 'rem',
-            group: 'bricks.blocks.text.groups.spacing',
-        },
-    ],
+    properties: TEXT_PROPERTIES,
 };

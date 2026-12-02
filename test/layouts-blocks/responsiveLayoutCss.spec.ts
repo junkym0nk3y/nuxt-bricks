@@ -70,7 +70,7 @@ describe('buildResponsiveLayoutCss', () => {
             space: ['size', 'width', 'height', 'divider-display', 'divider-border-top'],
             media: ['width', 'height', 'radius', 'fit'],
             svg: ['justify', 'mt', 'mb'],
-            text: ['font-size', 'mt', 'mb'],
+            text: ['mt', 'mb'],
             slider: ['spv'],
         };
 

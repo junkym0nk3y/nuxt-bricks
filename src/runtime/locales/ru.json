@@ -1212,9 +1212,6 @@
             "text": {
                 "description": "Текстовый блок с HTML-контентом.",
                 "props": {
-                    "fontSize": {
-                        "label": "Размер шрифта"
-                    },
                     "content": {
                         "label": "Контент"
                     },

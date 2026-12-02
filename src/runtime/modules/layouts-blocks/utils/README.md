@@ -2,7 +2,7 @@
 
 | File                     | Purpose                                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `canvasBindings.ts`      | The canvas bindings shared by the definitions: boundProps + componentId of the leaf blocks with inline editing (Text/Svg), the generic binding of a container            |
+| `canvasBindings.ts`      | The canvas bindings shared by the definitions: boundProps + componentId of the leaf blocks with inline editing (Svg), the generic binding of a container                 |
 | `gridDimensions.ts`      | `resolveGridCellCapacity` — the cells a Grid declares on a concrete viewport (the responsive overrides included); reads the registry, so no definition may import it     |
 | `gridTracks.ts`          | `normalizeGridTrackCount` — folding the declared `rows`/`columns` of an untrusted schema into whole tracks; pure, shared by the SFC and the definition                   |
 | `gridDropPlacement.ts`   | Computing the targetIndex (the grid cell) by the cursor: the canvas scale, the padding, the gap and the actual tracks                                                    |

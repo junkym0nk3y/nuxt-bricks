@@ -59,7 +59,7 @@ const RESPONSIVE_MATRIX: Record<string, string[]> = {
         'dividerStyle',
         'dividerMarginX',
     ],
-    Text: ['fontSize', 'marginTop', 'marginBottom'],
+    Text: ['marginTop', 'marginBottom'],
     Media: ['objectFit', 'width', 'height', 'borderRadius'],
     Svg: ['width', 'height', 'alignment', 'marginTop', 'marginBottom'],
     Slider: ['spaceBetween', 'slidesPerView'],

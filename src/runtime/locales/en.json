@@ -1212,9 +1212,6 @@
             "text": {
                 "description": "Text block with HTML content.",
                 "props": {
-                    "fontSize": {
-                        "label": "Font size"
-                    },
                     "content": {
                         "label": "Content"
                     },

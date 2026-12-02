@@ -331,40 +331,41 @@ describe('every layout block folds its props the same way on both surfaces', () 
         expect(canvasStyle).toEqual(publishedStyle);
     });
 
-    it('Text: the size variables agree with the canvas instead of both being broken', () => {
+    it('Text: the margin variables agree with the canvas instead of both being broken', () => {
         const props = {
             content: '<p>text</p>',
-            fontSize: Number.POSITIVE_INFINITY,
-            marginTop: 'bad',
+            marginTop: Number.POSITIVE_INFINITY,
+            marginBottom: 'bad',
         };
         const published = renderPublishedProps('Text', props);
         const canvas = renderCanvasProps('Text', props);
 
-        expect(published.fontSize).toBe(1.8);
         expect(published.marginTop).toBe(0);
-        expect(canvas.fontSize).toBe(1.8);
+        expect(published.marginBottom).toBe(0);
         expect(canvas.marginTop).toBe(0);
-        expect((published.style as Record<string, string>)['--bricks-text-font-size-base']).toBe(
-            '1.8rem'
-        );
+        expect(canvas.marginBottom).toBe(0);
         expect(canvas.style).toEqual(published.style);
+        expect(canvas['data-bricks-layout']).toBe('text');
     });
 
-    // The legacy branch is what the coercion order protects: fold the RAW props, and a
-    // schema with no fontSize of its own keeps the sizes the former @container queries
-    // gave it. Lay in the defaults first and the branch switches off, resizing the text
-    // of every existing page on narrow devices at once.
-    it('Text: a schema without a fontSize of its own keeps the legacy table', () => {
-        const props = { content: '<p>text</p>' };
+    it('Text: a key the block does not declare never reaches it as an attribute', () => {
+        // A size saved while Text still had the property, and the per-device overrides
+        const props = {
+            content: '<p>text</p>',
+            fontSize: 2.4,
+            marginTop: 1,
+            responsive: { mobile: { fontSize: 1.4, marginTop: 2 } },
+        };
         const published = renderPublishedProps('Text', props);
+        const canvas = renderCanvasProps('Text', props);
 
-        expect(published.style).toEqual({
-            '--bricks-text-font-size-base': '1.8rem',
-            '--bricks-text-font-size-mobile': '1.4rem',
-            '--bricks-text-font-size-tablet': '1.6rem',
-        });
-        expect(renderCanvasProps('Text', props).style).toEqual(published.style);
-        expect('fontSize' in published).toBe(false);
+        for (const bound of [published, canvas]) {
+            expect(bound).not.toHaveProperty('fontSize');
+            expect(bound).not.toHaveProperty('responsive');
+            expect(bound.content).toBe('<p>text</p>');
+            expect(bound.marginTop).toBe(1);
+        }
+        expect(canvas.componentId).toBe('block-1');
     });
 
     it('Media: a type outside the options no longer picks a branch of the block', () => {
