@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * @description Toggle switch on top of the reka switch: a track plus a knob and
+ * @description Toggle switch on a native button: a track plus a knob and
  * optional captions.
  *
  * The knob has `top`/`left` set explicitly. Without them its position depends on
@@ -25,8 +25,6 @@ import type { IBricksSwitchProps, IBricksSwitchEmits } from './types.d.ts';
 // Vue
 import { computed, useCssModule } from 'vue';
 
-// Reka UI
-import { SwitchRoot } from 'reka-ui';
 // #endregion
 
 // #region Props
@@ -66,7 +64,7 @@ const classList = computed(() => [
 /**
  * Maps the boolean switch state back to trueValue/falseValue and emits it.
  *
- * @param checked - New checked state from the Reka primitive.
+ * @param checked - New checked state of the button.
  */
 function onUpdate(checked: boolean): void {
     emit('update:value', checked ? props.trueValue : props.falseValue);
@@ -75,11 +73,13 @@ function onUpdate(checked: boolean): void {
 </script>
 
 <template>
-    <SwitchRoot
-        :model-value="active"
+    <button
+        type="button"
+        role="switch"
+        :aria-checked="active"
         :disabled="props.disabled"
         :class="[$style.BricksSwitch, classList]"
-        @update:model-value="onUpdate"
+        @click="onUpdate(!active)"
     >
         <span
             v-if="props.falseLabel"
@@ -95,7 +95,7 @@ function onUpdate(checked: boolean): void {
             v-text="props.trueLabel"
         ></span>
         <slot></slot>
-    </SwitchRoot>
+    </button>
 </template>
 
 <style lang="scss" module>

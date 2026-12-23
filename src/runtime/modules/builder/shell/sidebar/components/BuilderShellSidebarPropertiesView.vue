@@ -167,6 +167,7 @@ defineExpose({
                         <template #activator>
                             <span
                                 :class="$style.infoIcon"
+                                role="img"
                                 tabindex="0"
                                 :aria-label="t('bricks.properties.perDeviceHint')"
                             >

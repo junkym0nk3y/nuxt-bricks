@@ -220,7 +220,18 @@ describe('POST /media/upload: documents', () => {
         );
     });
 
+    it('recognizes a workbook by its entries even with an archive comment', async () => {
+        const data = buildZip(['[Content_Types].xml', 'xl/workbook.xml'], Buffer.from('Sheets'));
+        const { event } = createMultipartEvent(
+            buildMultipartBody([{ name: 'file', filename: 'prices.docx', type: DOCX_MIME, data }])
+        );
+        await uploadMediaHandler(event);
+        expect(uploadFileMock).toHaveBeenCalledWith(
+            expect.objectContaining({ key: expect.stringMatching(/\.xlsx$/), mimeType: XLSX_MIME })
+        );
+    });
     it.each([
+        ['an unrelated Office package', buildZip(['[Content_Types].xml', 'ppt/presentation.xml'])],
         ['a DOCX carrying a VBA project', buildZip([...DOCX_ENTRIES, 'word/vbaProject.bin'])],
         [
             'an XLSX carrying an Excel 4.0 macro sheet',

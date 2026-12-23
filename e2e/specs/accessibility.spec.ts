@@ -153,6 +153,9 @@ test('keeps the media library accessible with files in the grid', async ({
     await waitForBuilderUnlocked(page);
     await page.getByRole('button', { name: 'Media library', exact: true }).click();
 
+    // Files in a folder are visible only after opening it from the root.
+    await page.getByRole('button', { name: /^Shots\b/ }).click();
+
     // The grid with its tiles, not the empty state: the roving tab stop and the
     // actions inside a cell are what this state is opened for
     await expect(page.getByRole('gridcell')).toHaveCount(3);

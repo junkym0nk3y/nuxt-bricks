@@ -125,6 +125,7 @@ async function handleFileSelect(): Promise<void> {
                 <template #activator>
                     <span
                         :class="$style.infoIcon"
+                        role="img"
                         tabindex="0"
                         :aria-label="t('bricks.publish.schemaTransfer.hint')"
                     >

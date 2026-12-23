@@ -55,6 +55,7 @@ const { t } = useI18n();
                 <template #activator>
                     <span
                         :class="$style.infoIcon"
+                        role="img"
                         tabindex="0"
                         :aria-label="t('bricks.publish.code.hint')"
                     >

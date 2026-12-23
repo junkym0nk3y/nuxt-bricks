@@ -127,6 +127,40 @@ describe('useBricksDataSources.executeDataSource', () => {
         dataSourceClientConfig.maxRequestsPerPage = 24;
     });
 
+    it('maps static and nested parameters with the component context', async () => {
+        dataSourceFetcherMock.mockResolvedValue({ items: [] });
+        const { executeDataSource } = useBricksDataSources();
+        await executeDataSource(
+            createSource({
+                url: '/api/:key/:id',
+                params: {
+                    key: {
+                        value: 'id',
+                        map: (value, ctx) => String(value) + ctx.componentProps.prefix,
+                    },
+                    id: { from: 'component.item.id', map: (value) => Number(value) + 1 },
+                },
+            }),
+            createComponent({ prefix: 's', item: { id: 5 } }),
+            null
+        );
+        expect(dataSourceFetcherMock).toHaveBeenCalledWith('/api/ids/6', { method: 'GET' });
+    });
+
+    it('does not request a URL whose required path is missing or empty', async () => {
+        const { executeDataSource } = useBricksDataSources();
+        for (const param of [{}, { from: 'component.' }, { from: 'title' }]) {
+            expect(
+                await executeDataSource(
+                    createSource({ url: '/api/:key', params: { key: param } }),
+                    createComponent(),
+                    null
+                )
+            ).toBeNull();
+        }
+        expect(dataSourceFetcherMock).not.toHaveBeenCalled();
+    });
+
     it('выполняет GET с подстановкой параметров из props (encodeURIComponent)', async () => {
         dataSourceFetcherMock.mockResolvedValue({ items: [1, 2] });
         const { executeDataSource } = useBricksDataSources();

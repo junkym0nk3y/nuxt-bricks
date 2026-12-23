@@ -22,11 +22,8 @@ import type {
 } from '../types/trash';
 
 // Vue
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-
-// Reka UI
-import { RadioGroupIndicator, RadioGroupItem, RadioGroupRoot } from 'reka-ui';
 
 // Components
 import BricksButton from '../../../ui/base/button/BricksButton.vue';
@@ -45,6 +42,7 @@ const emit = defineEmits<IMediaGalleryFolderDeleteModalEmits>();
 
 // #region Data
 const { t } = useI18n();
+const groupName = useId();
 const filesMode = ref<TMediaCategoryFilesMode>('root');
 // #endregion
 
@@ -62,18 +60,6 @@ const question = computed<string>(() =>
 // #endregion
 
 // #region Methods
-/**
- * Takes the picked option. The value of the radio group arrives untyped (reka admits any
- * primitive), so it is checked against the two modes the server knows.
- *
- * @param value - The value of the picked option.
- */
-function handleModeChange(value: unknown): void {
-    if (value === 'root' || value === 'trash') {
-        filesMode.value = value;
-    }
-}
-
 /** Closes the modal unless the deletion is running */
 function handleClose(): void {
     if (!props.isDeleting) {
@@ -118,17 +104,16 @@ watch(
                 <template v-if="hasFiles">
                     <p :class="$style.lead">{{ question }}</p>
 
-                    <RadioGroupRoot
-                        :class="$style.options"
-                        :model-value="filesMode"
-                        :disabled="props.isDeleting"
-                        :aria-label="question"
-                        @update:model-value="handleModeChange"
-                    >
-                        <RadioGroupItem :class="$style.option" value="root">
-                            <span :class="$style.radio">
-                                <RadioGroupIndicator :class="$style.dot" />
-                            </span>
+                    <div :class="$style.options" role="radiogroup" :aria-label="question">
+                        <label :class="$style.option">
+                            <input
+                                v-model="filesMode"
+                                :class="$style.radio"
+                                type="radio"
+                                :name="groupName"
+                                value="root"
+                                :disabled="props.isDeleting"
+                            />
                             <span :class="$style.text">
                                 <span :class="$style.optionTitle">
                                     {{ t('bricks.media.folderDelete.toRoot') }}
@@ -137,12 +122,17 @@ watch(
                                     {{ t('bricks.media.folderDelete.toRootHint') }}
                                 </span>
                             </span>
-                        </RadioGroupItem>
+                        </label>
 
-                        <RadioGroupItem :class="$style.option" value="trash">
-                            <span :class="$style.radio">
-                                <RadioGroupIndicator :class="$style.dot" />
-                            </span>
+                        <label :class="$style.option">
+                            <input
+                                v-model="filesMode"
+                                :class="$style.radio"
+                                type="radio"
+                                :name="groupName"
+                                value="trash"
+                                :disabled="props.isDeleting"
+                            />
                             <span :class="$style.text">
                                 <span :class="$style.optionTitle">
                                     {{ t('bricks.media.folderDelete.withFiles') }}
@@ -151,8 +141,8 @@ watch(
                                     {{ t('bricks.media.folderDelete.withFilesHint') }}
                                 </span>
                             </span>
-                        </RadioGroupItem>
-                    </RadioGroupRoot>
+                        </label>
+                    </div>
                 </template>
 
                 <p v-else :class="$style.lead">{{ t('bricks.media.folderDelete.empty') }}</p>
@@ -232,12 +222,12 @@ watch(
         border-color: var(--bricks-primary-300);
     }
 
-    &:focus-visible {
+    &:has(.radio:focus-visible) {
         outline: none;
         box-shadow: var(--bricks-shadow-focus);
     }
 
-    &[data-state='checked'] {
+    &:has(.radio:checked) {
         border-color: var(--bricks-primary);
         background: var(--bricks-primary-50);
 
@@ -246,30 +236,34 @@ watch(
         }
     }
 
-    &[data-disabled] {
+    &:has(.radio:disabled) {
         opacity: 0.6;
         cursor: default;
     }
 }
 
 .radio {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     flex-shrink: 0;
+    appearance: none;
     width: 1.6rem;
     height: 1.6rem;
-    margin-top: 0.2rem;
+    margin: 0.2rem 0 0;
     border-radius: 50%;
     border: 1px solid var(--bricks-base-300);
     background: var(--bricks-base-0);
-}
+    cursor: inherit;
 
-.dot {
-    width: 0.8rem;
-    height: 0.8rem;
-    border-radius: 50%;
-    background: var(--bricks-primary);
+    &:checked {
+        background: radial-gradient(
+            circle,
+            var(--bricks-primary) 0.4rem,
+            var(--bricks-base-0) 0.4rem
+        );
+    }
+
+    @media (forced-colors: active) {
+        appearance: auto;
+    }
 }
 
 .text {
