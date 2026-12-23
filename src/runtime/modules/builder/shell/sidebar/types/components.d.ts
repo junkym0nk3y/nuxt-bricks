@@ -18,6 +18,10 @@ export interface ISidebarComponentCardProps {
     isLayout?: boolean;
 }
 
+export interface ISidebarComponentCardEmits {
+    preview: [url: string];
+}
+
 /**
  * Props of the sidebar root. `isLibraryLoadFailed` travels apart from the contents of
  * `components`: the layout blocks stay in the list even when the manifest endpoint

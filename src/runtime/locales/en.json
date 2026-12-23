@@ -173,6 +173,7 @@
             }
         },
         "library": {
+            "preview": "Enlarge preview of {name}",
             "title": "Add component",
             "searchPlaceholder": "Search components...",
             "favoritesToggle": "Favorites only",

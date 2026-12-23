@@ -26,6 +26,7 @@
 // #region Imports
 // Types
 import type { IComponentLibraryItem } from '../../../../common/types/brick';
+import type { TMediaLightboxItem } from '../../../media/types/media';
 import type { ISidebarComponentsViewProps, ISidebarComponentsViewEmits } from '../types/components';
 
 // Vue
@@ -40,6 +41,7 @@ import { groupComponentsByCategory } from '../utils/componentCategories';
 import { useSidebarLibraryCollapse } from '../composables/useSidebarLibraryCollapse';
 
 // Components
+import BuilderMediaGalleryPreviewLightbox from '../../../media/components/BuilderMediaGalleryPreviewLightbox.vue';
 import BuilderShellSidebarComponentCard from './BuilderShellSidebarComponentCard.vue';
 import BricksButton from '../../../../ui/base/button/BricksButton.vue';
 import BricksCloseButton from '../../../../ui/base/modal/BricksCloseButton.vue';
@@ -61,6 +63,7 @@ const emit = defineEmits<ISidebarComponentsViewEmits>();
 const { t, te } = useI18n();
 const searchQuery = ref('');
 const showFavoritesOnly = ref(false);
+const previewItem = ref<TMediaLightboxItem | null>(null);
 const { isCategoryOpen, setCategoryOpen } = useSidebarLibraryCollapse({
     searchQuery,
     showFavoritesOnly,
@@ -143,6 +146,11 @@ const isDevHintVisible = computed<boolean>(
 // #endregion
 
 // #region Methods
+/** Shows the resolved library image in the shared media viewer. */
+function openPreview(url: string, name: string): void {
+    previewItem.value = { url, mimeType: 'image/*', alt: name };
+}
+
 /**
  * Emits the sidebar close event for the parent component.
  */
@@ -243,6 +251,7 @@ function handleRetry(): void {
                         :key="component.brickPath"
                         :component="component"
                         :is-layout="category === 'Layout'"
+                        @preview="openPreview($event, component.name)"
                     />
                 </div>
             </BricksDisclosure>
@@ -265,10 +274,23 @@ function handleRetry(): void {
                 :description="t('bricks.library.noComponentsHint')"
             />
         </div>
+        <Teleport to="body">
+            <div :class="$style.previewLayer">
+                <BuilderMediaGalleryPreviewLightbox
+                    :item="previewItem"
+                    @close="previewItem = null"
+                />
+            </div>
+        </Teleport>
     </div>
 </template>
 
 <style module lang="scss">
+.previewLayer {
+    position: relative;
+    z-index: var(--bricks-z-modal);
+}
+
 .BuilderShellSidebarComponentsView {
     overflow-y: auto;
     display: flex;

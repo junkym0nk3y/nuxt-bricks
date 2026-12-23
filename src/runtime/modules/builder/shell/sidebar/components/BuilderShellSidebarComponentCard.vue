@@ -27,7 +27,7 @@
 
 // #region Imports
 // Types
-import type { ISidebarComponentCardProps } from '../types/components';
+import type { ISidebarComponentCardEmits, ISidebarComponentCardProps } from '../types/components';
 
 // Vue
 import { computed, ref, type CSSProperties } from 'vue';
@@ -38,6 +38,7 @@ import { useCanvasStore } from '../../../core/stores/canvas';
 import { useComponentsStore } from '../../../core/stores/components';
 
 // Components
+import BricksIconButton from '../../../../ui/base/icon-button/BricksIconButton.vue';
 import BricksTooltip from '../../../../ui/base/tooltip/BricksTooltip.vue';
 import BricksTooltipHint from '../../../../ui/base/tooltip/BricksTooltipHint.vue';
 
@@ -65,6 +66,10 @@ const props = withDefaults(defineProps<ISidebarComponentCardProps>(), {
 });
 // #endregion
 
+// #region Emits
+const emit = defineEmits<ISidebarComponentCardEmits>();
+// #endregion
+
 // #region Data
 const { t, te } = useI18n();
 const canvasStore = useCanvasStore();
@@ -87,6 +92,7 @@ const { resolveAssetUrl, resolvePublicUrl } = useBricksAssetUrl();
  * than showing a broken image, and the address goes to the console for the developer
  */
 const isBrickThumbnailBroken = ref(false);
+const loadedThumbnailUrl = ref('');
 // #endregion
 
 // #region Computed
@@ -166,6 +172,15 @@ const previewContainerStyle = computed<CSSProperties>(() => ({
 
 // #region Methods
 /**
+ * Mouse down is cancelled so the draggable card cannot pick up a button press.
+ * Focus the trigger explicitly for the lightbox to restore focus on close.
+ */
+function openPreview(event: MouseEvent): void {
+    (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
+    emit('preview', thumbnailUrl.value);
+}
+
+/**
  * Falls back to the live preview when the brick picture does not load
  */
 function onBrickThumbnailError(): void {
@@ -205,6 +220,7 @@ function onBrickThumbnailError(): void {
                 :src="thumbnailUrl"
                 :alt="props.component.name"
                 :class="$style.layoutIcon"
+                draggable="false"
                 loading="lazy"
                 decoding="async"
             />
@@ -231,14 +247,17 @@ function onBrickThumbnailError(): void {
                     :src="thumbnailUrl"
                     :alt="props.component.name"
                     :class="$style.thumbnailImage"
+                    draggable="false"
                     loading="lazy"
                     decoding="async"
+                    @load="loadedThumbnailUrl = thumbnailUrl"
                     @error="onBrickThumbnailError"
                 />
                 <div
                     v-else-if="ComponentPreview"
                     ref="previewWrapperRef"
                     :class="$style.previewViewport"
+                    inert
                 >
                     <div
                         :class="$style.previewInner"
@@ -273,6 +292,15 @@ function onBrickThumbnailError(): void {
 
             <div :class="$style.info">
                 <h4 :class="$style.name">{{ props.component.name }}</h4>
+                <BricksIconButton
+                    v-if="hasBrickThumbnail && loadedThumbnailUrl === thumbnailUrl"
+                    :class="$style.previewButton"
+                    icon="ta:outline-zoom-in"
+                    variant="ghost"
+                    :label="t('bricks.library.preview', { name: props.component.name })"
+                    @mousedown.prevent
+                    @click.stop="openPreview"
+                />
             </div>
         </div>
     </div>
@@ -362,6 +390,7 @@ function onBrickThumbnailError(): void {
     width: 2.8rem;
     height: 2.8rem;
     object-fit: contain;
+    pointer-events: none;
 }
 
 .layoutIconFallback {
@@ -423,6 +452,7 @@ function onBrickThumbnailError(): void {
     width: 100%;
     height: 100%;
     object-fit: contain;
+    pointer-events: none;
 }
 
 .icon {
@@ -431,10 +461,17 @@ function onBrickThumbnailError(): void {
 }
 
 .info {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.8rem 1rem;
+    min-height: 3.2rem;
+    padding: 0.2rem 0.4rem 0.2rem 1rem;
+}
+
+.previewButton {
+    flex-shrink: 0;
+    margin-inline-start: auto;
 }
 
 .name {

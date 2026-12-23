@@ -32,6 +32,52 @@ test('creates a page and discovers the consumer brick in the component library',
     await expect(page.getByText('E2eCard', { exact: true })).toBeVisible();
 });
 
+test('keeps the card draggable through the thumbnail and opens the image separately', async ({
+    page,
+    request,
+}) => {
+    await createPage(request, { pagename: 'card-preview', title: 'Card preview' });
+    await page.goto('/bricks/card-preview');
+    await page.getByRole('button', { name: 'Components' }).click();
+
+    const preview = page.getByRole('button', { name: 'Enlarge preview of E2eCard' });
+    await expect(preview).toBeVisible();
+    const thumbnail = page.getByRole('img', { name: 'E2eCard' });
+    await thumbnail.scrollIntoViewIfNeeded();
+    await expect(thumbnail).toHaveAttribute('draggable', 'false');
+    await expect(thumbnail).toHaveCSS('pointer-events', 'none');
+    const dragSource = await thumbnail.evaluate((image) => {
+        const { x, y, width, height } = image.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return hit?.closest('[draggable="true"]')?.querySelector('h4')?.textContent;
+    });
+    expect(dragSource).toBe('E2eCard');
+    await expect(page.getByRole('button', { name: /Enlarge preview/ })).toHaveCount(1);
+
+    await preview.click();
+    const dialog = page.getByRole('dialog', { name: 'E2eCard' });
+    await expect(dialog.getByRole('img', { name: 'E2eCard' })).toHaveAttribute(
+        'src',
+        '/e2e-card.svg'
+    );
+    await expect(dialog.getByRole('button')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(preview).toBeFocused();
+});
+
+test('falls back to the live brick without an enlarge button on image failure', async ({
+    page,
+    request,
+}) => {
+    await createPage(request, { pagename: 'broken-preview', title: 'Broken preview' });
+    await page.route('**/e2e-card.svg', (route) => route.abort());
+    await page.goto('/bricks/broken-preview');
+    await page.getByRole('button', { name: 'Components' }).click();
+    await expect(page.getByTestId('e2e-card')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Enlarge preview/ })).toHaveCount(0);
+});
+
 test('restores the last form edit after an immediate page reload', async ({ page, request }) => {
     await createPage(request, {
         pagename: 'draft-reload',
