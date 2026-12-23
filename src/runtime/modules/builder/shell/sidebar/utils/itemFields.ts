@@ -1,10 +1,12 @@
 // #region Imports
 // Types
+import type { TRepeaterItem } from '../components/property-editors/types';
 import type {
     IBrickAccordionFieldsConfig,
     IBrickGalleryFieldsConfig,
     TBrickAccordionFieldEditor,
     TBrickItemFieldsConfig,
+    TBrickRepeaterFields,
 } from '../../../../common/types/index';
 // #endregion
 
@@ -54,6 +56,51 @@ const NAMED_ENTITIES: Record<string, string> = {
 // #endregion
 
 // #region Methods
+/**
+ * The panel and the picker must address the same row, including when a legacy value
+ * falls back to defaults. Repair missing or duplicate keys without mutating the schema.
+ */
+export function readRepeaterItems(value: unknown, fallback: unknown): TRepeaterItem[] {
+    const rows = Array.isArray(value) ? value : Array.isArray(fallback) ? fallback : [];
+    const ids = new Set<string>();
+    const items: TRepeaterItem[] = [];
+
+    for (const [index, row] of rows.entries()) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) {
+            continue;
+        }
+
+        let id = typeof row.id === 'string' && row.id.trim() ? row.id : `row-${index}`;
+        while (ids.has(id)) {
+            id += '-copy';
+        }
+        ids.add(id);
+        items.push({ ...row, id });
+    }
+    return items;
+}
+
+/**
+ * Reject the other list configurations and keys which must never be item fields.
+ */
+export function readRepeaterFields(fields?: TBrickItemFieldsConfig): TBrickRepeaterFields {
+    const result: TBrickRepeaterFields = {};
+    for (const [name, field] of Object.entries(fields ?? {})) {
+        if (name === 'id' || Object.hasOwn(Object.prototype, name) || name === 'prototype') {
+            continue;
+        }
+        if (
+            field &&
+            typeof field === 'object' &&
+            typeof field.desc === 'string' &&
+            ['input', 'textarea', 'image'].includes(field.type)
+        ) {
+            result[name] = field;
+        }
+    }
+    return result;
+}
+
 /**
  * Whether a value names an editor of an accordion field.
  *

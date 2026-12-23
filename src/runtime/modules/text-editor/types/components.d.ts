@@ -16,6 +16,7 @@ export interface ITextEditorImageSizePanelProps {
 }
 
 export interface ITextEditorAreaProps {
+    ariaLabel?: string;
     value?: string;
     placeholder?: string;
     disabled?: boolean;

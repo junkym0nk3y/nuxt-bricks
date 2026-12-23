@@ -37,6 +37,9 @@ export const componentEditors: Record<TPropertyEditorType, Component> = {
         () =>
             import('../components/property-editors/BuilderShellSidebarPropertyImageGalleryEditor.vue')
     ),
+    repeater: defineAsyncComponent(
+        () => import('../components/property-editors/BuilderShellSidebarPropertyRepeaterEditor.vue')
+    ),
     'accordion-items': defineAsyncComponent(
         () =>
             import('../components/property-editors/BuilderShellSidebarPropertyAccordionItemsEditor.vue')

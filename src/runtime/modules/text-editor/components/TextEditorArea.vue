@@ -177,6 +177,7 @@ function handleModalClose(): void {
                     <textarea
                         :class="[$style.fallbackArea, { [$style.codeArea]: isCodeView }]"
                         :disabled="props.disabled"
+                        :aria-label="props.ariaLabel"
                         :placeholder="props.placeholder"
                         :style="editorStyles"
                         :value="innerValue"
@@ -200,6 +201,7 @@ function handleModalClose(): void {
             v-else
             :class="$style.fallbackArea"
             :disabled="props.disabled"
+            :aria-label="props.ariaLabel"
             :placeholder="props.placeholder"
             :style="editorStyles"
             :value="innerValue"

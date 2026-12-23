@@ -35,5 +35,20 @@ export interface IBrickAccordionFieldsConfig {
     content?: TBrickAccordionFieldEditor;
 }
 
-/** Field configuration of a list editor, image-gallery or accordion-items */
-export type TBrickItemFieldsConfig = IBrickGalleryFieldsConfig | IBrickAccordionFieldsConfig;
+/**
+ * A named field in a repeatable group. Only scalar fields are supported. The item
+ * identity belongs to the editor and never appears as an editable field.
+ */
+export interface IBrickRepeaterField {
+    type: 'input' | 'textarea' | 'image';
+    desc: string;
+    default?: string;
+}
+
+export type TBrickRepeaterFields = Record<string, IBrickRepeaterField>;
+
+/** Field configuration of a list editor */
+export type TBrickItemFieldsConfig =
+    | IBrickGalleryFieldsConfig
+    | IBrickAccordionFieldsConfig
+    | TBrickRepeaterFields;

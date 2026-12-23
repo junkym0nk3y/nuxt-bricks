@@ -23,7 +23,7 @@ import { PROPERTY_TEXT_MAX_LENGTH } from './property-editors/types';
 // Utils
 import { resolveBricksLabel } from '../../../../common/utils/i18nLabels';
 import { normalizeVariantProps } from '../utils/normalizeVariantProps';
-import { readAccordionFields, readGalleryFields } from '../utils/itemFields';
+import { readAccordionFields, readGalleryFields, readRepeaterFields } from '../utils/itemFields';
 // #endregion
 
 // #region Props
@@ -61,6 +61,7 @@ const isImageGalleryEditor = computed<boolean>(() => props.type === 'image-galle
  * screen reader read out its value alone.
  */
 const rowCaption = computed<string>(() => resolvedDescription.value || props.variant.label);
+const isRepeater = computed<boolean>(() => props.type === 'repeater');
 const isAccordionItemsEditor = computed<boolean>(() => props.type === 'accordion-items');
 /** `fields` of the property as each list editor reads it (`utils/itemFields.ts`) */
 const galleryFields = computed<IBrickGalleryFieldsConfig | undefined>(() =>
@@ -114,7 +115,7 @@ const resolvedEditorProps = computed<Record<string, unknown>>(() => {
     if (props.type === 'textarea') {
         const withoutLabel = { ...normalized };
         delete withoutLabel.label;
-        return withoutLabel;
+        return { ...withoutLabel, ariaLabel: rowCaption.value };
     }
 
     return normalized;
@@ -185,7 +186,10 @@ function handleAccordionItemsChange(value: IAccordionItem[]): void {
         :class="[$style.BuilderShellSidebarPropertyEditorRow, { [$style._bool]: isBooleanEditor }]"
     >
         <span v-if="shouldShowLabel" :class="$style.fieldLabel"> {{ props.variant.label }}: </span>
-        <span v-if="resolvedDescription && !isImageGalleryEditor" :class="$style.fieldDescription">
+        <span
+            v-if="resolvedDescription && !isImageGalleryEditor && !isRepeater"
+            :class="[$style.fieldDescription, { [$style.below]: props.type === 'video' }]"
+        >
             {{ resolvedDescription }}
         </span>
 
@@ -200,6 +204,16 @@ function handleAccordionItemsChange(value: IAccordionItem[]): void {
                 @open-gallery="handleImageGalleryOpen"
             />
         </template>
+        <component
+            :is="resolvedEditorComponent"
+            v-else-if="isRepeater"
+            :label="rowCaption"
+            :model-value="props.variant.value"
+            :fields="readRepeaterFields(props.variant.property.fields)"
+            :disabled="props.variant.disabled"
+            @update:model-value="handleValueChange"
+            @open-gallery="handleOpenGallery"
+        />
         <template v-else-if="isColorEditor">
             <component
                 :is="resolvedEditorComponent"
@@ -262,5 +276,10 @@ function handleAccordionItemsChange(value: IAccordionItem[]): void {
     line-height: 1.4;
     color: var(--bricks-base-600);
     user-select: none;
+}
+
+.below {
+    order: 1;
+    margin: 0.8rem 0 0;
 }
 </style>

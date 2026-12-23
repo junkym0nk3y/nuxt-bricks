@@ -187,7 +187,8 @@ export type TPropertyType =
     | 'inline-content'
     | 'tags'
     | 'image-gallery'
-    | 'accordion-items';
+    | 'accordion-items'
+    | 'repeater';
 
 export interface IPropertyDefinition {
     name: string;
@@ -207,7 +208,7 @@ export interface IPropertyDefinition {
         field: string;
         equals: unknown;
     };
-    /** Field configuration of the list editors (image-gallery, accordion-items) */
+    /** Field configuration of the list editors (image-gallery, accordion-items, repeater) */
     fields?: TBrickItemFieldsConfig;
     /** Name of the property to store svgContent in when an SVG is picked from the gallery */
     svgContentProperty?: string;

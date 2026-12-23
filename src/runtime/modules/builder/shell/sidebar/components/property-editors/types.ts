@@ -2,10 +2,31 @@ import type { IPropertyDefinition, TBrickPropValue } from '../../../../../common
 import type { IGalleryItem } from '../../../../../common/types/content';
 import type { IAccordionItem } from '../../../../../layouts-blocks/types/blockProps';
 import type {
+    TBrickRepeaterFields,
     IBrickAccordionFieldsConfig,
     IBrickGalleryFieldsConfig,
     TBrickAccordionFieldEditor,
 } from '../../../../../common/types/index';
+
+export type TRepeaterImagePayload = {
+    action: 'field';
+    itemId: string;
+    field: string;
+};
+
+export type TRepeaterItem = Record<string, string> & { id: string };
+
+export interface IPropertyRepeaterEditorProps {
+    modelValue: TRepeaterItem[];
+    fields: TBrickRepeaterFields;
+    label: string;
+    disabled?: boolean;
+}
+
+export interface IPropertyRepeaterEditorEmits {
+    'update:modelValue': [items: TRepeaterItem[]];
+    openGallery: [payload: TRepeaterImagePayload];
+}
 
 interface ISelectOption {
     label: string;
@@ -78,6 +99,7 @@ export const PROPERTY_EDITOR_ORDER = [
     'color',
     'image-gallery',
     'accordion-items',
+    'repeater',
     'image',
     'video',
     'file',

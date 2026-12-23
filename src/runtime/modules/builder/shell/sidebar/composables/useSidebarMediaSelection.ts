@@ -9,6 +9,7 @@ import type {
 } from '../types/composables';
 
 // Utils
+import { readRepeaterFields, readRepeaterItems } from '../utils/itemFields';
 import {
     isMediaDocumentExtension,
     normalizeAcceptedExtension,
@@ -79,6 +80,22 @@ export function useSidebarMediaSelection(
         property: IPropertyDefinition,
         inlinePayload?: TInlineGalleryPayload
     ): void {
+        if (inlinePayload?.action === 'field') {
+            const selected = store.selectedComponentData;
+            if (!selected || property.type !== 'repeater') {
+                return;
+            }
+
+            currentMediaContext.value = {
+                kind: 'repeater',
+                componentId: selected.id,
+                property,
+                ...inlinePayload,
+            };
+            options.onOpenMediaGallery({ kinds: ['image'] });
+            return;
+        }
+
         if (property.type === 'image-gallery' && inlinePayload) {
             currentMediaContext.value = {
                 kind: 'image-gallery',
@@ -105,6 +122,28 @@ export function useSidebarMediaSelection(
         const selected = store.selectedComponentData;
 
         if (!context || !selected) {
+            return;
+        }
+
+        if (context.kind === 'repeater') {
+            currentMediaContext.value = null;
+            const { property, field, itemId, componentId } = context;
+            if (
+                componentId !== selected.id ||
+                readRepeaterFields(property.fields)[field]?.type !== 'image'
+            ) {
+                return;
+            }
+
+            const value = readRepeaterItems(options.readScopedValue(property), property.default);
+            if (!value.some((row) => row.id === itemId)) {
+                return;
+            }
+
+            options.onWriteScopedValue(
+                property,
+                value.map((row) => (row.id === itemId ? { ...row, [field]: item.url } : row))
+            );
             return;
         }
 

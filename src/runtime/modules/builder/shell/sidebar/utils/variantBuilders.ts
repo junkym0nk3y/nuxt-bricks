@@ -12,6 +12,7 @@ import type {
 } from '../components/property-editors/types';
 
 // Utils
+import { readRepeaterItems } from './itemFields';
 import {
     formatDisplayValue,
     formatPrimitiveArrayValue,
@@ -57,6 +58,9 @@ function readPropValue(context: IPropertyVariantContext): unknown {
 function resolveArrayValue(context: IPropertyVariantContext): Array<unknown> {
     const { property } = context;
     const currentValue = readPropValue(context);
+    if (property.type === 'repeater') {
+        return readRepeaterItems(currentValue, property.default);
+    }
     const fallback =
         Array.isArray(property.default) && property.default.length > 0 ? property.default : [];
     return Array.isArray(currentValue) ? currentValue : fallback;
@@ -238,6 +242,7 @@ export const VARIANT_BUILDERS: Partial<Record<TPropertyType, TVariantBuilder>> =
     switch: buildSwitchVariant,
     textarea: buildTextareaVariant,
     'image-gallery': createArrayValueBuilder('image-gallery'),
+    repeater: createArrayValueBuilder('repeater'),
     'accordion-items': createArrayValueBuilder('accordion-items'),
     tags: buildTagsVariant,
     color: createDisplayValueBuilder('color'),

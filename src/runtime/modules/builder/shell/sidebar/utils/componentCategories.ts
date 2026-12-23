@@ -3,6 +3,12 @@ import type { IComponentLibraryItem } from '../../../../common/types/brick';
 /** Modals never reach the library: they are not put on the canvas */
 const HIDDEN_CATEGORY = 'Modal';
 
+/** A numbered heading opts into sorting. Keep the order of the other groups stable. */
+function categoryOrder(name: string): number {
+    const prefix = /^(\d+)(?:[.)]|\s)/.exec(name);
+    return prefix ? Number(prefix[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 /**
  * Groups the library components by category.
  *
@@ -13,12 +19,12 @@ const HIDDEN_CATEGORY = 'Modal';
  * renders on SSR, so that throw takes the whole editor page down with a 500.
  *
  * @param components - Flat list of the library components.
- * @returns Map of "category → components", in the order the categories first appear.
+ * @returns Map of "category → components", numbered groups first, with the built-in layout tools above them.
  */
 export function groupComponentsByCategory(
     components: IComponentLibraryItem[]
 ): Map<string, IComponentLibraryItem[]> {
-    return components
+    const groups = components
         .filter((component) => component.category !== HIDDEN_CATEGORY)
         .reduce<Map<string, IComponentLibraryItem[]>>((grouped, component) => {
             const bucket = grouped.get(component.category);
@@ -35,4 +41,11 @@ export function groupComponentsByCategory(
 
             return grouped;
         }, new Map());
+
+    if (![...groups.keys()].some((name) => categoryOrder(name) < Number.MAX_SAFE_INTEGER)) {
+        return groups;
+    }
+
+    const order = (name: string): number => (name === 'Layout' ? -1 : categoryOrder(name));
+    return new Map([...groups].sort(([a], [b]) => order(a) - order(b)));
 }

@@ -39,6 +39,7 @@ const DECLARED_TYPE_CASES: Array<[string, TPropertyType]> = [
     ['inline-content', 'inline-content'],
     ['tags', 'tags'],
     ['image-gallery', 'image-gallery'],
+    ['repeater', 'repeater'],
     ['accordion-items', 'accordion-items'],
     ['color', 'color'],
     ['array', 'array'],

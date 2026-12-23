@@ -5,6 +5,7 @@ export type { TBrickDemoValues } from './brick';
 export type {
     IBrickAccordionFieldsConfig,
     IBrickGalleryFieldsConfig,
+    TBrickRepeaterFields,
     TBrickAccordionFieldEditor,
     TBrickItemFieldsConfig,
 } from './itemFields';
@@ -37,6 +38,7 @@ export interface IBrickValues {
         | 'object'
         | 'modal-select'
         | 'image-gallery'
+        | 'repeater'
         | 'inline-content'
         | 'tags'
         | string;

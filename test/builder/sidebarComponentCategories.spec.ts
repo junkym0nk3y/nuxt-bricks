@@ -27,6 +27,19 @@ function makeItem(name: string, category: string): IComponentLibraryItem {
 describe('groupComponentsByCategory: группировка библиотеки сайдбара', () => {
     // Категория берётся из brick-файла потребителя: на обычном объекте такой
     // ключ читается как член Object.prototype, и SSR страницы редактора падает
+    it('orders numbered groups numerically without reordering plain labels', () => {
+        const labels = ['10. Footer', 'More', 'Layout', '2. Body', 'A', '01. Header'];
+        const result = groupComponentsByCategory(labels.map((label) => makeItem(label, label)));
+        expect([...result.keys()]).toEqual([
+            'Layout',
+            '01. Header',
+            '2. Body',
+            '10. Footer',
+            'More',
+            'A',
+        ]);
+    });
+
     it('категория __proto__ не роняет группировку', () => {
         const category = '__proto__';
         const grouped = groupComponentsByCategory([makeItem('Hero', category)]);

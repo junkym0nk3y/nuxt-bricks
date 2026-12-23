@@ -117,8 +117,8 @@ function handleToggle(): void {
     padding: 0;
     border: none;
     background: transparent;
-    font-size: 1.2rem;
-    font-weight: 500;
+    font-size: var(--bricks-disclosure-font-size, 1.2rem);
+    font-weight: var(--bricks-disclosure-font-weight, 500);
     color: var(--bricks-base-600);
     transition: color var(--bricks-default-transition);
     cursor: pointer;
@@ -135,8 +135,9 @@ function handleToggle(): void {
 }
 
 .caret {
-    width: 1.2rem;
-    height: 1.2rem;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
     transition: transform var(--bricks-default-transition);
 
     &._open {

@@ -7,6 +7,7 @@ import type {
 } from '../../../../common/types/brick';
 import type {
     TComponentVariantsMap,
+    TRepeaterImagePayload,
     IComponentVariant,
     IGridSizeVariants,
     TPropertyEditorType,
@@ -21,11 +22,13 @@ import type {
  */
 export type TPrimitiveArrayValue = Array<string | number | boolean | null | undefined>;
 
-export type TInlineGalleryPayload = {
-    action: 'append' | 'replace';
-    insertIndex?: number;
-    itemIndex?: number;
-};
+export type TInlineGalleryPayload =
+    | TRepeaterImagePayload
+    | {
+          action: 'append' | 'replace';
+          insertIndex?: number;
+          itemIndex?: number;
+      };
 
 export type TMediaContext =
     | {
@@ -35,7 +38,12 @@ export type TMediaContext =
     | ({
           kind: 'image-gallery';
           property: IPropertyDefinition;
-      } & TInlineGalleryPayload);
+      } & Exclude<TInlineGalleryPayload, TRepeaterImagePayload>)
+    | ({
+          kind: 'repeater';
+          property: IPropertyDefinition;
+          componentId: string;
+      } & TRepeaterImagePayload);
 
 /** Shared property handlers passed down into the editors of the panel */
 export interface ISidebarPropertyHandlers {

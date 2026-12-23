@@ -442,7 +442,7 @@ function onBrickThumbnailError(): void {
     margin: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 1.4rem;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--bricks-base-900);
 }

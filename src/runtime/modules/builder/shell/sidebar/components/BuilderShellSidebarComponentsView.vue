@@ -309,6 +309,9 @@ function handleRetry(): void {
 }
 
 .category {
+    --bricks-disclosure-font-size: 1.4rem;
+    --bricks-disclosure-font-weight: 700;
+
     margin-bottom: 2.4rem;
 
     &:last-child {

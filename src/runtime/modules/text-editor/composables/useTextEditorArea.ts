@@ -116,8 +116,12 @@ export function useTextEditorArea(
         }
 
         try {
+            const content = innerValue.value;
             const { editor: createdEditor, EditorContent } = await createTiptapEditor({
-                content: innerValue.value,
+                content,
+                editorProps: props.ariaLabel
+                    ? { attributes: { 'aria-label': props.ariaLabel } }
+                    : undefined,
                 editable: !props.disabled,
                 onUpdate: ({ editor: instance }) => {
                     const html = instance.getHTML();
@@ -127,6 +131,14 @@ export function useTextEditorArea(
                 },
             });
 
+            // A repeater row can close or receive new input while the editor imports load.
+            if (!isClient.value) {
+                createdEditor.destroy();
+                return;
+            }
+            if (content !== innerValue.value) {
+                createdEditor.commands.setContent(innerValue.value, { emitUpdate: false });
+            }
             EditorContentComponent.value = EditorContent;
             editor.value = createdEditor;
             loadingError.value = null;
@@ -161,6 +173,7 @@ export function useTextEditorArea(
     });
 
     onBeforeUnmount(() => {
+        isClient.value = false;
         editor.value?.destroy();
     });
 

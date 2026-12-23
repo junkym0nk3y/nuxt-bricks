@@ -11,11 +11,33 @@ import { describe, expect, it } from 'vitest';
 import {
     readAccordionFields,
     readGalleryFields,
+    readRepeaterFields,
+    readRepeaterItems,
     toPlainFieldText,
 } from '../../src/runtime/modules/builder/shell/sidebar/utils/itemFields';
 // #endregion
 
 describe('fields of the list editors', () => {
+    it('uses the same fallback and stable row keys for the panel and image picker', () => {
+        const defaults = [{ id: 'a', amount: '100' }, null, { id: 'a' }, { amount: '50' }];
+        const items = readRepeaterItems('', defaults);
+        expect(items).toEqual(readRepeaterItems(defaults, []));
+        expect(items).toHaveLength(3);
+        expect(items[0]).toEqual(defaults[0]);
+        expect(new Set(items.map((item) => item.id)).size).toBe(3);
+        expect(defaults[2]?.id).toBe('a');
+        expect(readRepeaterItems([], defaults)).toEqual([]);
+    });
+
+    it('keeps named repeater fields apart from the other editors and item identity', () => {
+        const field = { type: 'input', desc: 'Name' } as const;
+        expect(readRepeaterFields({ id: field, title: field, constructor: field })).toEqual({
+            title: field,
+        });
+        expect(readRepeaterFields({ title: true })).toEqual({});
+        expect(readGalleryFields({ title: field })).toBeUndefined();
+    });
+
     it('gives each accordion field its editor and the rich one to anything else', () => {
         expect(readAccordionFields({ title: 'input', content: 'textarea' })).toEqual({
             title: 'input',
