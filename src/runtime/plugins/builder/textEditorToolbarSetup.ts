@@ -123,7 +123,8 @@ export function createToolbarConfig({
      * Sets the text color
      */
     function setTextColor(color: string): void {
-        editor.chain().focus().setColor(color).run();
+        // Keep focus in the hex field while applying the color to the stored selection.
+        editor.commands.setColor(color);
         currentColor.value = color;
     }
 

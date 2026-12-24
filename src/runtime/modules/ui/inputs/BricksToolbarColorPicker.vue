@@ -3,15 +3,15 @@
 // Types
 import type { IToolbarColorPicker } from './textEditorToolbar.d.ts';
 
-// Vue
-import { ref, computed, watch, type ComponentPublicInstance } from 'vue';
-import { useI18n } from 'vue-i18n';
-
-// VueUse
-import { onClickOutside, useElementBounding } from '@vueuse/core';
-
 // Utils
 import { validateHex, normalizeHex } from '../../common/utils/main';
+
+// Vue
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+// Reka UI
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
 
 // Components
 import BricksPopoverSurface from '../base/popover/BricksPopoverSurface.vue';
@@ -29,49 +29,35 @@ const props = withDefaults(
 // #region Data
 const { t } = useI18n();
 
-const triggerRef = ref<HTMLElement | null>(null);
-/**
- * The popup is a surface component rather than a div: `onClickOutside` unwraps
- * `$el` by itself (`unrefElement`), so in the ignore list an instance works just
- * like an element — but the type has to allow for that.
- */
-const popupRef = ref<ComponentPublicInstance | null>(null);
 const isOpen = ref(false);
 const hexInput = ref('');
 const hasError = ref(false);
-
-const { bottom: triggerBottom, left: triggerLeft } = useElementBounding(triggerRef);
 // #endregion
 
 // #region Computed
-/**
- * Positioning styles of the popup.
- *
- * The layer is taken from the shared `--bricks-z-*` scale rather than as a
- * number: the previous 10001 stood above the whole scale (its top is 1800), so an
- * open picker stayed on top of the session block and the loader — that is,
- * exactly where everything else is already blocked.
- */
-const popupStyle = computed(() => ({
-    position: 'fixed' as const,
-    top: `${triggerBottom.value + 4}px`,
-    left: `${triggerLeft.value}px`,
-    zIndex: 'var(--bricks-z-popover)',
-}));
+// Browsers serialize inline colors as rgb() when TipTap saves HTML. A native
+// color input only accepts a complete hex value, even while the draft is partial.
+const selectedHex = computed(() => {
+    const color = props.item.value.trim();
+    if (validateHex(color)) {
+        return normalizeHex(color);
+    }
+
+    const rgb = /^rgb\((\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\)$/i.exec(color);
+    if (!rgb) {
+        return '#000000';
+    }
+
+    const channels = rgb.slice(1).map(Number);
+    if (channels.some((channel) => channel > 255)) {
+        return '#000000';
+    }
+
+    return normalizeHex(channels.map((channel) => channel.toString(16).padStart(2, '0')).join(''));
+});
 // #endregion
 
 // #region Methods
-/**
- * Toggles the popup open and closed.
- */
-function togglePopup(): void {
-    isOpen.value = !isOpen.value;
-    if (isOpen.value) {
-        hexInput.value = props.item.value || '#000000';
-        hasError.value = false;
-    }
-}
-
 /**
  * Handles a color choice made through the native color picker.
  *
@@ -102,97 +88,76 @@ function handleHexInput(event: Event): void {
     }
 }
 
-/**
- * Handles key presses in the hex field.
- *
- * @param event - Keyboard event.
- */
-function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-        event.preventDefault();
-        isOpen.value = false;
-    }
-}
 // #endregion
 
 // #region Lifecycle
-onClickOutside(
-    triggerRef,
-    () => {
-        isOpen.value = false;
-    },
-    { ignore: [popupRef] }
-);
-
-watch(
-    () => props.item.value,
-    (newValue) => {
-        if (isOpen.value) {
-            hexInput.value = newValue || '#000000';
-        }
+watch([isOpen, selectedHex], ([open, color], [wasOpen]) => {
+    // Don't expand a three-digit draft while the user is still typing six digits.
+    if (
+        !open ||
+        (wasOpen && validateHex(hexInput.value) && normalizeHex(hexInput.value) === color)
+    ) {
+        return;
     }
-);
+    hexInput.value = color;
+    hasError.value = false;
+});
 // #endregion
 </script>
 
 <template>
     <div :class="$style.BricksToolbarColorPicker" @mousedown.prevent>
-        <button
-            ref="triggerRef"
-            type="button"
-            :class="$style.triggerButton"
-            :title="props.item.title"
-            @mousedown.prevent
-            @click.prevent="togglePopup"
-        >
-            <span v-if="props.item.icon" :class="$style.triggerIcon">
-                <BricksIcon :icon="props.item.icon" />
-            </span>
-            <span v-else :class="$style.triggerLetter">A</span>
-            <span
-                :class="$style.colorSwatch"
-                :style="{ backgroundColor: props.item.value || '#000000' }"
-            />
-        </button>
+        <PopoverRoot v-model:open="isOpen">
+            <PopoverTrigger :class="$style.triggerButton" :title="props.item.title">
+                <span v-if="props.item.icon" :class="$style.triggerIcon">
+                    <BricksIcon :icon="props.item.icon" />
+                </span>
+                <span v-else :class="$style.triggerLetter">A</span>
+                <span
+                    :class="$style.colorSwatch"
+                    :style="{ backgroundColor: props.item.value || '#000000' }"
+                />
+            </PopoverTrigger>
 
-        <Teleport to="body">
-            <Transition name="bricks-fade-fast">
-                <BricksPopoverSurface
-                    v-if="isOpen"
-                    ref="popupRef"
-                    density="roomy"
-                    :class="$style.popup"
-                    :style="popupStyle"
-                    @mousedown.prevent
+            <PopoverPortal>
+                <PopoverContent
+                    as-child
+                    align="start"
+                    :side-offset="4"
+                    :collision-padding="8"
+                    :aria-label="props.item.title"
+                    @open-auto-focus.prevent
+                    @close-auto-focus.prevent
                 >
-                    <div :class="$style.colorPickerRow">
-                        <input
-                            type="color"
-                            :class="$style.nativeColorPicker"
-                            :value="hexInput"
-                            @mousedown.stop
-                            @input="handleColorInput"
-                        />
-                    </div>
+                    <BricksPopoverSurface density="roomy" :class="$style.popup" @mousedown.prevent>
+                        <div :class="$style.colorPickerRow">
+                            <input
+                                type="color"
+                                :class="$style.nativeColorPicker"
+                                :value="selectedHex"
+                                @mousedown.stop
+                                @input="handleColorInput"
+                            />
+                        </div>
 
-                    <div :class="$style.hexInputRow">
-                        <span :class="$style.hexLabel">HEX</span>
-                        <input
-                            type="text"
-                            :class="[$style.hexInput, { [$style._error]: hasError }]"
-                            :value="hexInput"
-                            placeholder="#000000"
-                            @input="handleHexInput"
-                            @keydown="handleKeydown"
-                            @mousedown.stop
-                        />
-                    </div>
-                    <div v-if="hasError" :class="$style.errorText">
-                        {{ t('bricks.validation.invalidHex') }}
-                    </div>
-                </BricksPopoverSurface>
-            </Transition>
-        </Teleport>
+                        <div :class="$style.hexInputRow">
+                            <span :class="$style.hexLabel">HEX</span>
+                            <input
+                                type="text"
+                                :class="[$style.hexInput, { [$style._error]: hasError }]"
+                                :value="hexInput"
+                                placeholder="#000000"
+                                @input="handleHexInput"
+                                @mousedown.stop
+                            />
+                        </div>
+                        <div v-if="hasError" :class="$style.errorText">
+                            {{ t('bricks.validation.invalidHex') }}
+                        </div>
+                    </BricksPopoverSurface>
+                </PopoverContent>
+            </PopoverPortal>
+        </PopoverRoot>
     </div>
 </template>
 
@@ -254,7 +219,7 @@ watch(
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    width: 18rem;
+    width: min(18rem, var(--reka-popover-content-available-width));
 }
 
 .colorPickerRow {
