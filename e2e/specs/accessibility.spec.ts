@@ -28,6 +28,9 @@ test('keeps the dashboard and the details of a page accessible', async ({
     page,
     request,
 }, testInfo) => {
+    // The first dashboard visit compiles the Nuxt app and loads thousands of Vite modules on CI.
+    testInfo.setTimeout(90_000);
+
     await createPage(request, { pagename: 'a11y-dashboard', title: 'Accessible dashboard' });
 
     await page.goto('/bricks');
